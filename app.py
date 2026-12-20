@@ -89,6 +89,7 @@ def connect():
     c.execute("CREATE TABLE IF NOT EXISTS restricted_members(chat_id INTEGER, user_id INTEGER, until_date INTEGER DEFAULT 0, PRIMARY KEY(chat_id,user_id))")
     c.execute("CREATE TABLE IF NOT EXISTS global_bans(user_id INTEGER PRIMARY KEY, actor_id INTEGER, created_at INTEGER)")
     c.execute("CREATE TABLE IF NOT EXISTS private_users(user_id INTEGER PRIMARY KEY, username TEXT DEFAULT '', first_name TEXT DEFAULT '', started_at INTEGER)")
+    c.execute("CREATE TABLE IF NOT EXISTS bot_runtime_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     c.execute("CREATE TABLE IF NOT EXISTS global_custom_commands(trigger TEXT PRIMARY KEY, response TEXT NOT NULL, created_at INTEGER)")
     c.execute("CREATE TABLE IF NOT EXISTS points(chat_id INTEGER, user_id INTEGER, points INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_id,user_id))")
     c.execute("CREATE TABLE IF NOT EXISTS game_rounds(chat_id INTEGER PRIMARY KEY, kind TEXT, answer TEXT, question TEXT)")
@@ -307,7 +308,95 @@ async def start(update,ctx):
         me = await ctx.bot.get_me()
         add_url = f"https://t.me/{me.username}?startgroup=true"
         markup = {"inline_keyboard": [[{"text":"إضافة للمجموعة", "url":add_url, "style":"success", "icon_custom_emoji_id":BUTTON_ICONS["shield"]}]]}
-        await send_rich(ctx.bot, chat.id, "[[3MH:e1f6e1]] أهلاً بك في بوت هِمايا للحماية\nأضف البوت إلى مجموعتك وارفعه مشرفاً، ثم استخدم /panel لفتح لوحة التحكم.", reply_markup=markup)
+        welcome_text = runtime_setting("private_start_text","") if runtime_setting("private_start_enabled","1") == "1" else ""
+        if welcome_text:
+            welcome_text=welcome_text.replace("{name}",user.full_name).replace("{id}",str(user.id)).replace("{username}","@"+user.username if user.username else "لا يوجد")
+        else:
+            welcome_text="[[3MH:e1f6e1]] أهلاً بك في بوت هِمايا للحماية\nأضف البوت إلى مجموعتك وارفعه مشرفاً، ثم استخدم /panel لفتح لوحة التحكم."
+        await send_rich(ctx.bot, chat.id, welcome_text[:3500], reply_markup=markup)
+
+
+
+def runtime_setting(key, default=""):
+    with connect() as db:
+        row=db.execute("SELECT value FROM bot_runtime_settings WHERE key=?",(key,)).fetchone()
+    return str(row[0]) if row else default
+
+
+def set_runtime_setting(key, value):
+    with connect() as db:
+        db.execute("INSERT INTO bot_runtime_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,str(value)))
+
+
+async def private_owner_command(update, ctx, text):
+    """Owner-only replacements for legacy private start/contact reply settings."""
+    user=update.effective_user; chat=update.effective_chat
+    if not user or not chat or chat.type != ChatType.PRIVATE or user.id not in OWNER_IDS:
+        return False
+    pending=ctx.user_data.get("private_config_pending")
+    if pending:
+        ctx.user_data.pop("private_config_pending",None)
+        if not text:
+            await reply(update,ctx,"النص فارغ؛ لم يتم حفظ الإعداد.")
+            return True
+        key={"start":"private_start_text","contact":"private_contact_text"}[pending]
+        set_runtime_setting(key,text[:3500])
+        await reply(update,ctx,"تم حفظ كليشة "+("رد الخاص." if pending=="start" else "التواصل."))
+        return True
+    commands={"تعيين رد الخاص":"start","تعيين الستارت":"start","تعيين رد التواصل":"contact"}
+    if text in commands:
+        ctx.user_data["private_config_pending"]=commands[text]
+        await reply(update,ctx,"أرسل نص الكليشة الآن. يمكنك استخدام {name} و{id} و{username}.")
+        return True
+    if text in ("حذف رد الخاص","حذف الستارت"):
+        set_runtime_setting("private_start_text","")
+        await reply(update,ctx,"تم حذف كليشة رد الخاص.")
+        return True
+    if text in ("جلب رد الخاص","عرض رد الخاص"):
+        value=runtime_setting("private_start_text","")
+        await reply(update,ctx,"كليشة رد الخاص:\n"+(value or "غير معيّنة."))
+        return True
+    if text in ("تفعيل رد الخاص","تعطيل رد الخاص"):
+        set_runtime_setting("private_start_enabled","1" if text=="تفعيل رد الخاص" else "0")
+        await reply(update,ctx,"تم "+("تفعيل" if text=="تفعيل رد الخاص" else "تعطيل")+" رد الخاص.")
+        return True
+    if text == "حذف رد التواصل":
+        set_runtime_setting("private_contact_text","")
+        await reply(update,ctx,"تم حذف كليشة التواصل.")
+        return True
+    if text == "جلب رد التواصل":
+        value=runtime_setting("private_contact_text","")
+        await reply(update,ctx,"كليشة التواصل:\n"+(value or "غير معيّنة."))
+        return True
+    if text in ("تفعيل التواصل","تعطيل التواصل"):
+        set_runtime_setting("private_contact_enabled","1" if text=="تفعيل التواصل" else "0")
+        await reply(update,ctx,"تم "+("تفعيل" if text=="تفعيل التواصل" else "تعطيل")+" استقبال رسائل التواصل.")
+        return True
+    return False
+
+
+async def private_contact_message(update, ctx):
+    """Forward private messages to the configured owner only when contact is enabled."""
+    msg=update.effective_message; chat=update.effective_chat; user=update.effective_user
+    if not msg or not chat or not user or chat.type != ChatType.PRIVATE or user.id in OWNER_IDS:
+        return False
+    if runtime_setting("private_contact_enabled","0") != "1":
+        return False
+    if not DEVELOPER_ID:
+        await reply(update,ctx,"خدمة التواصل غير متاحة حالياً.")
+        return True
+    try:
+        await ctx.bot.forward_message(chat_id=DEVELOPER_ID,from_chat_id=chat.id,message_id=msg.message_id)
+        template=runtime_setting("private_contact_text","")
+        if template:
+            template=template.replace("{name}",user.full_name).replace("{id}",str(user.id)).replace("{username}","@"+user.username if user.username else "لا يوجد")
+            await reply(update,ctx,template[:3500])
+        else:
+            await reply(update,ctx,"وصلت رسالتك إلى المطور، شكراً لتواصلك.")
+    except Exception:
+        log.exception("private contact forwarding failed")
+        await reply(update,ctx,"تعذر إرسال رسالتك حالياً. حاول لاحقاً.")
+    return True
 
 
 async def developer_info(update,ctx):
@@ -1404,7 +1493,10 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
         except Exception:
             await reply(update,ctx,"تعذر تغيير الاسم؛ تأكد من صلاحية تغيير معلومات المجموعة.")
         return
-    if chat.type==ChatType.PRIVATE and user.id not in OWNER_IDS: return
+    if await private_owner_command(update,ctx,text): return
+    if chat.type==ChatType.PRIVATE and user.id not in OWNER_IDS:
+        if await private_contact_message(update,ctx): return
+        return
     s=settings(chat.id)
     if not await force_sub_ok(update,ctx):
         await reply(update,ctx, f"لاستخدام البوت اشترك أولاً في {FORCE_CHANNEL} ثم أرسل /start.")
