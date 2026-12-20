@@ -116,7 +116,8 @@ def _legacy_bool(value, default=None):
 
 
 def _legacy_locked(value) -> bool:
-    return _legacy_bool(value, False) is True
+    raw=str(value or "").strip().casefold()
+    return raw in {"مقفول","مغلق","locked","closed","true","1","yes","on"}
 
 
 def _legacy_member_ids(value) -> list[int]:
