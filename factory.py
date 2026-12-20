@@ -67,7 +67,7 @@ def child_dir(user_id: int) -> Path:
 
 def sync_child_files(folder: Path) -> None:
     """انسخ كل وحدات Python المطلوبة، وليس app.py وحده، حتى لا يتعطل البوت الفرعي."""
-    required = ("app.py", "ui_3mh.py", "legacy_compat.py", "legacy_runtime.py", "legacy_features.py", "legacy_command_adapter.py", "custom_replies.py", "game_logic.py", "sqlite_utils.py", "text_styler.py")
+    required = ("app.py", "ui_3mh.py", "legacy_compat.py", "legacy_runtime.py", "legacy_features.py", "legacy_content_filters.py", "legacy_command_adapter.py", "custom_replies.py", "game_logic.py", "sqlite_utils.py", "text_styler.py")
     for filename in required:
         source = ROOT / filename
         if not source.is_file():
