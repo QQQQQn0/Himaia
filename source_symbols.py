@@ -6,7 +6,7 @@ import re
 
 def clean_source_symbols(value: str, limit: int = 20) -> str:
     text = str(value or "").strip()
-    text = re.sub(r"[\\r\\n<>;&]", "", text)
+    text = re.sub(r"[\r\n<>;&]", "", text)
     return text[: max(0, min(int(limit), 32))]
 
 
