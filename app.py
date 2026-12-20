@@ -29,6 +29,7 @@ from legacy_runtime import public_bot_profile
 from legacy_quran import handle_quran_message
 from scheduled_locks import parse_timed_lock_command, due_lock_rows
 from legacy_help_settings import parse_help_customization_command
+from legacy_flash_protection import apply_flash_protection
 
 load_dotenv()
 LEGACY_CONFIG = runtime_config()
@@ -500,7 +501,7 @@ async def help_cmd(update,ctx):
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 HELP_PAGES = {
-    "م1": "أوامر حماية المجموعة\nقفل الروابط / فتح الروابط\nقفل الصور / فتح الصور\nقفل الفيديو / فتح الفيديو\nقفل الصوت / فتح الصوت\nقفل الملفات / فتح الملفات\nقفل الملصقات / فتح الملصقات\nقفل التوجيه / فتح التوجيه\nقفل البوتات / فتح البوتات\nقفل الدردشة / فتح الدردشة\nقفل التعديل / فتح التعديل\nقفل الهاشتاك / فتح الهاشتاك\nقفل الكل / فتح الكل",
+    "م1": "أوامر حماية المجموعة\nقفل التفليش / فتح التفليش\nقفل الروابط / فتح الروابط\nقفل الصور / فتح الصور\nقفل الفيديو / فتح الفيديو\nقفل الصوت / فتح الصوت\nقفل الملفات / فتح الملفات\nقفل الملصقات / فتح الملصقات\nقفل التوجيه / فتح التوجيه\nقفل البوتات / فتح البوتات\nقفل الدردشة / فتح الدردشة\nقفل التعديل / فتح التعديل\nقفل الهاشتاك / فتح الهاشتاك\nقفل الكل / فتح الكل",
     "م2": "أوامر المشرفين\nحظر، طرد، كتم، تقييد، الغاء حظر، الغاء كتم (بالرد)\nتحذير، مسح التحذيرات (بالرد)\nتثبيت، الغاء تثبيت، حذف (بالرد)\nرفع مدير، تنزيل مدير (بالرد)\nالادمنيه، صيح للادمنيه",
     "م3": "أوامر الخدمة\nالاوامر، فحص البوت، معلومات المجموعة، ايدي المجموعة، الاحصائيات\nمعرفي، اسمي، يوزري، صلاحيتي، موقعي، معلوماتي\nصورتي، جهاتي، تعديلاتي، رسائلي، تفاعلي\nالوقت، التاريخ، اليوم، الرابط، القوانين، بوت، شسمك، المطور",
     "م9": "الباحث القرآني\nبحث: ابحث عن آية بكتابة جزء منها\nالميسر: تفسير الآية بالميسر\nالجلالين: تفسير الآية بالجلالين\nشرح بالإنجليزية: معنى الآية بالإنجليزية\nبحث صوتي: اختر القارئ ثم اسم السورة أو رقمها\nعودة: إلغاء البحث والرجوع",
@@ -1166,6 +1167,15 @@ async def group_admin_command(update,ctx,text):
     msg=update.effective_message
     chat=update.effective_chat
     user=update.effective_user
+    if text in ("قفل التفليش", "فتح التفليش", "تفعيل الحماية", "تعطيل الحماية"):
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"تفعيل أو تعطيل حماية التفليش للمشرفين فقط.")
+            return True
+        enabled = text in ("قفل التفليش", "تفعيل الحماية")
+        cfg = apply_flash_protection(settings(chat.id), enabled)
+        save(chat.id,cfg)
+        await reply(update,ctx,"تم "+("تفعيل" if enabled else "تعطيل")+" حماية التفليش وحزمة الأقفال المرتبطة بها.")
+        return True
     if text in ("تعيين اسم البوت", "تعيين اسم للبوت", "وضع اسم للبوت"):
         if not await is_admin(update,ctx):
             await reply(update,ctx,"هذا الأمر للمشرفين فقط."); return True
