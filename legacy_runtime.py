@@ -35,7 +35,12 @@ def _id(value: str, key: str, *, required: bool = False) -> int:
 def _ids(value: str) -> list[int]:
     result: set[int] = set()
     for raw in filter(None, (part.strip() for part in value.split(","))):
-        result.add(_id(raw, "SUDO_IDS"))
+        try:
+            number = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if number > 0:
+            result.add(number)
     return sorted(result)
 
 
@@ -50,7 +55,7 @@ def _username(value: str, fallback: str = "") -> str:
 
 def build_runtime_config() -> dict[str, Any]:
     """بديل موحد لملفات الإعداد القديمة، دون تضمين أي سر داخل المستودع."""
-    developer_id = _id(_value("DEVELOPER_ID", "OWNER_ID"), "DEVELOPER_ID", required=True)
+    developer_id = _id(_value("DEVELOPER_ID", "OWNER_ID"), "DEVELOPER_ID")
     sudo_ids = set(_ids(_value("SUDO_IDS")))
     legacy_sudo = _value("SUDO_ID")
     if legacy_sudo:
