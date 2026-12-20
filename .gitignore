@@ -41,3 +41,8 @@ htmlcov/
 !.env.example
 __pycache__/
 *.pyc
+
+# VPS service manager state and logs
+data/*.pid
+data/*.log
+logs/
