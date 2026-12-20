@@ -12,7 +12,7 @@ class FactoryDeploymentTests(unittest.TestCase):
         cls.tree = ast.parse(cls.source)
 
     def test_all_runtime_modules_are_copied(self):
-        for name in ("app.py", "ui_3mh.py", "legacy_compat.py", "legacy_command_adapter.py", "custom_replies.py", "game_logic.py", "sqlite_utils.py", "text_styler.py"):
+        for name in ("app.py", "ui_3mh.py", "legacy_compat.py", "legacy_command_adapter.py", "legacy_help_settings.py", "custom_replies.py", "game_logic.py", "sqlite_utils.py", "text_styler.py"):
             self.assertIn(name, self.source)
         self.assertIn("def sync_child_files", self.source)
 
