@@ -25,3 +25,6 @@ jobs:
           python tests/test_security_extensions.py
           python tests/test_legacy_keyboard_fallback.py
           python tests/test_legacy_command_extensions.py
+
+      - name: Validate deployment shell scripts
+        run: bash -n install.sh run_bot.sh run_factory.sh manage.sh
