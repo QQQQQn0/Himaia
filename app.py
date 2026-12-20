@@ -692,11 +692,13 @@ async def factory_panel(update, ctx):
         total_points = db.execute("SELECT COALESCE(SUM(points),0) FROM points").fetchone()[0]
         awards_count = db.execute("SELECT COUNT(*) FROM awards").fetchone()[0]
         blocked = db.execute("SELECT COUNT(*) FROM factory_blocks").fetchone()[0]
+        private_users = db.execute("SELECT COUNT(*) FROM private_users").fetchone()[0]
     await reply(update,ctx, f""" لوحة المصنع
 ━━━━━━━━━━━━
 المجموعات المسجلة: {chats}
 المجموعات النشطة تقريباً: {active}
 المجموعات المحظورة: {blocked}
+مستخدمو الخاص المسجلون: {private_users}
 عدد اللاعبين: {players}
 مجموع النقاط: {total_points}
 الجوائز المسجلة: {awards_count}
@@ -737,6 +739,12 @@ async def factory_command(update, ctx, text):
         await reply(update,ctx,"أرسل معرف القناة الآن مثل @ChannelName."); return True
     if text in ("لوحة المصنع", "لوحة المطور", "احصائيات المصنع"):
         await factory_panel(update,ctx); return True
+    if text in ("المشتركين", "عدد المشتركين"):
+        with connect() as db:
+            users = db.execute("SELECT COUNT(*) FROM private_users").fetchone()[0]
+            groups = db.execute("SELECT COUNT(*) FROM chats").fetchone()[0]
+        await reply(update,ctx,f"إحصائيات هِمايا\nمستخدمو الخاص الذين بدأوا البوت: {users}\nالمجموعات المسجلة: {groups}")
+        return True
     if text in ("قائمة روابط القروبات", "قائمة الروابط", "روابط القروبات"):
         with connect() as db:
             rows=db.execute("SELECT c.chat_id,c.settings,COALESCE(s.title,'') AS title FROM chats c LEFT JOIN chat_stats s ON s.chat_id=c.chat_id ORDER BY s.last_seen DESC LIMIT 100").fetchall()
