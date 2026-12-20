@@ -15,8 +15,8 @@ else
   echo ".env موجود؛ لم يتم تغييره."
 fi
 mkdir -p data bots
-chmod +x run_bot.sh run_factory.sh
-python -m py_compile app.py factory.py ui_3mh.py legacy_compat.py legacy_runtime.py legacy_features.py legacy_content_filters.py legacy_command_adapter.py custom_replies.py text_styler.py game_logic.py sqlite_utils.py
+chmod +x run_bot.sh run_factory.sh manage.sh
+python -m compileall -q .
 python tests/smoke_check.py
 python tests/test_3mh_ui.py
 python tests/test_main_panel.py
@@ -24,4 +24,4 @@ python tests/test_security_extensions.py
 python tests/test_legacy_keyboard_fallback.py
 python tests/test_legacy_command_extensions.py
 python -m unittest discover -s tests -v
-echo "اكتمل التثبيت والفحص المحلي. شغّل ./run_bot.sh بعد ضبط .env"
+echo "اكتمل التثبيت والفحص المحلي. اضبط .env ثم شغّل ./manage.sh start bot"
