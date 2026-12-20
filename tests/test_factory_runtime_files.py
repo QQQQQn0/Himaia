@@ -8,7 +8,7 @@ APP = (ROOT / "app.py").read_text(encoding="utf-8")
 # Every first-party module imported by app.py must be copied into child bot folders.
 required = (
     "app.py", "ui_3mh.py", "legacy_compat.py", "legacy_runtime.py",
-    "legacy_features.py", "legacy_content_filters.py", "legacy_command_adapter.py", "legacy_help_settings.py", "legacy_flash_protection.py", "custom_replies.py",
+    "legacy_features.py", "legacy_content_filters.py", "legacy_command_adapter.py", "legacy_help_settings.py", "legacy_flash_protection.py", "legacy_ban_registry.py", "custom_replies.py",
     "game_logic.py", "sqlite_utils.py", "text_styler.py",
 )
 for filename in required:

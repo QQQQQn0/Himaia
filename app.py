@@ -30,6 +30,7 @@ from legacy_quran import handle_quran_message
 from scheduled_locks import parse_timed_lock_command, due_lock_rows
 from legacy_help_settings import parse_help_customization_command
 from legacy_flash_protection import apply_flash_protection
+from legacy_ban_registry import ensure_schema as ensure_ban_schema, record_ban, forget_ban, list_bans
 
 load_dotenv()
 LEGACY_CONFIG = runtime_config()
@@ -118,6 +119,7 @@ def connect():
     c.execute("CREATE TABLE IF NOT EXISTS user_notes(chat_id INTEGER, user_id INTEGER, note TEXT, updated_at INTEGER, PRIMARY KEY(chat_id,user_id))")
     c.execute("CREATE TABLE IF NOT EXISTS chat_stats(chat_id INTEGER PRIMARY KEY, title TEXT DEFAULT '', first_seen INTEGER, last_seen INTEGER, messages INTEGER DEFAULT 0)")
     c.execute("CREATE TABLE IF NOT EXISTS moderation_log(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, actor_id INTEGER, target_id INTEGER, action TEXT, created_at INTEGER)")
+    ensure_ban_schema(c)
     c.execute("CREATE TABLE IF NOT EXISTS scheduled_lock_changes(chat_id INTEGER, lock_key TEXT, restore_value INTEGER NOT NULL, due_at INTEGER NOT NULL, requested_by INTEGER DEFAULT 0, PRIMARY KEY(chat_id,lock_key))")
     c.commit(); return c
 
@@ -502,7 +504,7 @@ async def help_cmd(update,ctx):
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 HELP_PAGES = {
     "م1": "أوامر حماية المجموعة\nقفل التفليش / فتح التفليش\nقفل الروابط / فتح الروابط\nقفل الصور / فتح الصور\nقفل الفيديو / فتح الفيديو\nقفل الصوت / فتح الصوت\nقفل الملفات / فتح الملفات\nقفل الملصقات / فتح الملصقات\nقفل التوجيه / فتح التوجيه\nقفل البوتات / فتح البوتات\nقفل الدردشة / فتح الدردشة\nقفل التعديل / فتح التعديل\nقفل الهاشتاك / فتح الهاشتاك\nقفل الكل / فتح الكل",
-    "م2": "أوامر المشرفين\nحظر، طرد، كتم، تقييد، الغاء حظر، الغاء كتم (بالرد)\nتحذير، مسح التحذيرات (بالرد)\nتثبيت، الغاء تثبيت، حذف (بالرد)\nرفع مدير، تنزيل مدير (بالرد)\nالادمنيه، صيح للادمنيه",
+    "م2": "أوامر المشرفين\nحظر، طرد، كتم، تقييد، الغاء حظر، الغاء كتم (بالرد)\nالمحظورين، مسح المحظورين\nتحذير، مسح التحذيرات (بالرد)\nتثبيت، الغاء تثبيت، حذف (بالرد)\nرفع مدير، تنزيل مدير (بالرد)\nالادمنيه، صيح للادمنيه",
     "م3": "أوامر الخدمة\nالاوامر، فحص البوت، معلومات المجموعة، ايدي المجموعة، الاحصائيات\nمعرفي، اسمي، يوزري، صلاحيتي، موقعي، معلوماتي\nصورتي، جهاتي، تعديلاتي، رسائلي، تفاعلي\nالوقت، التاريخ، اليوم، الرابط، القوانين، بوت، شسمك، المطور",
     "م9": "الباحث القرآني\nبحث: ابحث عن آية بكتابة جزء منها\nالميسر: تفسير الآية بالميسر\nالجلالين: تفسير الآية بالجلالين\nشرح بالإنجليزية: معنى الآية بالإنجليزية\nبحث صوتي: اختر القارئ ثم اسم السورة أو رقمها\nعودة: إلغاء البحث والرجوع",
     "م10": "مؤقتات الأقفال\nقفل الروابط لمدة 10 دقائق\nفتح الصور لمدة 5 دقائق\nالمؤقتات: عرض المؤقتات النشطة\nالغاء مؤقتات الأقفال: إلغاء مؤقتات المجموعة",
@@ -560,10 +562,14 @@ async def do_moderation(update,ctx,cmd):
     if cmd in protected_roles and actor.id not in OWNER_IDS:
         await reply(update,ctx,"تعيين أو إزالة المالك والمطور محصور بمالك البوت."); return
     try:
-        if cmd=="حظر": await ctx.bot.ban_chat_member(chat.id,t.id)
+        if cmd=="حظر":
+            await ctx.bot.ban_chat_member(chat.id,t.id)
+            with connect() as db: record_ban(db,chat.id,t.id,int(time.time()))
         elif cmd=="طرد":
             await ctx.bot.ban_chat_member(chat.id,t.id); await ctx.bot.unban_chat_member(chat.id,t.id)
-        elif cmd in ("الغاء حظر", "الغاء الحظر"): await ctx.bot.unban_chat_member(chat.id,t.id)
+        elif cmd in ("الغاء حظر", "الغاء الحظر"):
+            await ctx.bot.unban_chat_member(chat.id,t.id)
+            with connect() as db: forget_ban(db,chat.id,t.id)
         elif cmd in ("كتم", "تقييد"):
             await ctx.bot.restrict_chat_member(chat.id,t.id,ChatPermissions(can_send_messages=False))
             with connect() as db: db.execute("INSERT INTO restricted_members(chat_id,user_id,until_date) VALUES(?,?,0) ON CONFLICT(chat_id,user_id) DO UPDATE SET until_date=0",(chat.id,t.id))
@@ -1167,6 +1173,39 @@ async def group_admin_command(update,ctx,text):
     msg=update.effective_message
     chat=update.effective_chat
     user=update.effective_user
+    if text in ("المحظورين", "المحضورين", "قائمة المحظورين"):
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"قائمة المحظورين للمشرفين فقط.")
+            return True
+        with connect() as db:
+            ids=list_bans(db,chat.id)
+        if not ids:
+            await reply(update,ctx,"لا توجد حالات حظر مسجلة بواسطة البوت في هذه المجموعة.")
+        else:
+            body="\n".join(str(uid) for uid in ids[:100])
+            suffix=f"\nويوجد {len(ids)-100} حالة أخرى." if len(ids)>100 else ""
+            await reply(update,ctx,"المحظورون الذين سجل البوت حظرهم:\n"+body+suffix)
+        return True
+    if text in ("مسح المحظورين", "حذف المحظورين"):
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"مسح المحظورين للمشرفين فقط.")
+            return True
+        with connect() as db:
+            ids=list_bans(db,chat.id)
+        if not ids:
+            await reply(update,ctx,"لا توجد حالات حظر مسجلة بواسطة البوت.")
+            return True
+        cleared=failed=0
+        for uid in ids:
+            try:
+                await ctx.bot.unban_chat_member(chat.id,uid)
+                with connect() as db: forget_ban(db,chat.id,uid)
+                cleared += 1
+            except Exception:
+                failed += 1
+                log.exception("Could not clear tracked ban for %s in %s",uid,chat.id)
+        await reply(update,ctx,f"تم رفع الحظر عن {cleared} عضو. تعذر رفع الحظر عن {failed} عضو.")
+        return True
     if text in ("قفل التفليش", "فتح التفليش", "تفعيل الحماية", "تعطيل الحماية"):
         if not await is_admin(update,ctx):
             await reply(update,ctx,"تفعيل أو تعطيل حماية التفليش للمشرفين فقط.")

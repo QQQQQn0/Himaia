@@ -6,6 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "app.py").read_text(encoding="utf-8")
 ADAPTER = (ROOT / "legacy_command_adapter.py").read_text(encoding="utf-8")
+BAN_REGISTRY = (ROOT / "legacy_ban_registry.py").read_text(encoding="utf-8")
 
 
 class RemainingLegacyFeatureTests(unittest.TestCase):
@@ -45,6 +46,11 @@ class RemainingLegacyFeatureTests(unittest.TestCase):
     def test_legacy_flash_protection_command_is_wired(self):
         for marker in ("قفل التفليش", "فتح التفليش", "apply_flash_protection", "anti_flood"):
             self.assertIn(marker, APP)
+
+    def test_legacy_group_ban_list_is_tracked_and_owner_safe(self):
+        for marker in ("record_ban", "forget_ban", "list_bans", "ensure_ban_schema", "مسح المحظورين", "المحظورين"):
+            self.assertIn(marker, APP)
+        self.assertIn("chat_bans", BAN_REGISTRY)
 
 
 if __name__ == "__main__":
