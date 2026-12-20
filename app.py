@@ -32,6 +32,9 @@ DEVELOPER_ID = LEGACY_CONFIG["developer_id"]
 SUDO_IDS = set(LEGACY_CONFIG["sudo_ids"])
 OWNER_IDS = ({DEVELOPER_ID} if DEVELOPER_ID else set()) | SUDO_IDS
 DEVELOPER_USERNAME = LEGACY_CONFIG["developer_username"] or "@cv3zw"
+DEVELOPER_NAME = LEGACY_CONFIG["developer_name"] or "مسؤول المشروع"
+BOT_DISPLAY_NAME = LEGACY_CONFIG["bot_display_name"] or "هِمايا"
+BOT_USERNAME = LEGACY_CONFIG["bot_username"] or ""
 DEVELOPER_CHANNEL = LEGACY_CONFIG["developer_channel"] or "https://t.me/LaaEooo"
 FORCE_CHANNEL = LEGACY_CONFIG["force_channel"]  # مثال: @channelname
 FORCE_CHANNEL_2 = os.getenv("FORCE_CHANNEL_2", "").strip()
@@ -1099,11 +1102,11 @@ async def group_admin_command(update,ctx,text):
         await reply(update,ctx,f"تم منح {target_user.full_name} لقب: {legacy_titles[text]}.")
         return True
     if text in ("بوت", "شسمك", "ايش اسمك", "مسمك"):
-        await reply(update,ctx,settings(chat.id).get("bot_alias") or "هِمايا")
+        await reply(update,ctx,settings(chat.id).get("bot_alias") or BOT_DISPLAY_NAME)
         return True
     if text in ("السورس", "سورس", "المطور", "قناة المطور"):
         caption=settings(chat.id).get("developer_caption")
-        await reply(update,ctx,caption or f"هِمايا - بوت الحماية\nالمطور: {DEVELOPER_USERNAME}\nالقناة: {DEVELOPER_CHANNEL}")
+        await reply(update,ctx,caption or f"{BOT_DISPLAY_NAME} - بوت الحماية\nالمطور: {DEVELOPER_NAME} {DEVELOPER_USERNAME}\nالقناة: {DEVELOPER_CHANNEL}")
         return True
     if text in ("معرفي", "اسمي", "اسميي", "يوزري", "لقبي"):
         if text == "معرفي": value=f"معرفك: {user.id}"
