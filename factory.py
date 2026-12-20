@@ -210,6 +210,8 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif action == "make":
         if folder.exists():
             await rich_edit_query(q, context, "عندك بوت مصنوع مسبقاً. تقدر تحدثه أو تحذفه من القائمة.", reply_markup=menu())
+        elif registered_bot_count(BOTS_DIR) >= MAX_CHILD_BOTS:
+            await rich_edit_query(q, context, f"وصل المصنع إلى الحد الأعلى ({MAX_CHILD_BOTS} بوت). تواصل مع مالك المصنع لزيادة السعة.", reply_markup=menu())
         else:
             context.user_data["await_token"] = True
             await rich_edit_query(q, context, "أرسل توكن البوت الذي أنشأته من @BotFather. لا ترسله لأي شخص آخر.", reply_markup=InlineKeyboardMarkup([[button("إلغاء", "cancel", "danger", "5210952531676504517")]]))
@@ -298,36 +300,55 @@ async def receive_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         await rich_reply(update, context, "التوكن غير صالح أو تعذر الاتصال. تأكد منه وحاول مجدداً.")
         return
-    folder = child_dir(update.effective_user.id)
+    uid = update.effective_user.id
+    folder = child_dir(uid)
     if folder.exists():
         context.user_data.pop("await_token", None)
         await rich_reply(update, context, "عندك بوت مسجل مسبقاً.", reply_markup=menu())
         return
-    folder.mkdir(parents=True, exist_ok=False)
-    (folder / "data").mkdir(exist_ok=True)
-    # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
-    sync_child_files(folder)
-    env_text = (
-        f"BOT_TOKEN={token}\n"
-        f"DEVELOPER_ID={update.effective_user.id}\n"
-        "DATABASE_PATH=data/himaia.sqlite3\n"
-        f"FORCE_CHANNEL={CHILD_FORCE_CHANNEL}\n"
-    )
-    env_path = folder / ".env"
-    env_path.write_text(env_text, encoding="utf-8")
-    try: env_path.chmod(0o600)
-    except Exception: pass
-    (folder / "bot.username").write_text(me.username or "", encoding="utf-8")
-    try:
-        start_child(folder)
-    except Exception:
-        shutil.rmtree(folder, ignore_errors=True)
-        log.exception("Child bot launch failed")
-        await rich_reply(update, context, "تم التحقق من التوكن لكن تعذر تشغيل البوت. راجع صلاحيات الاستضافة.")
+    if not can_register_bot(BOTS_DIR, uid, MAX_CHILD_BOTS):
+        context.user_data.pop("await_token", None)
+        await rich_reply(update, context, f"وصل المصنع إلى الحد الأعلى ({MAX_CHILD_BOTS} بوت)، أو أن حسابك لديه بوت مسجل مسبقاً.")
         return
+
+    # Build in a private staging directory, then atomically publish the complete bot.
+    staging = BOTS_DIR / f".creating-{uid}"
+    try:
+        staging.mkdir(parents=False, exist_ok=False)
+        (staging / "data").mkdir(exist_ok=True)
+        sync_child_files(staging)
+        env_text = (
+            f"BOT_TOKEN={token}\\n"
+            f"DEVELOPER_ID={uid}\\n"
+            "DATABASE_PATH=data/himaia.sqlite3\\n"
+            f"FORCE_CHANNEL={CHILD_FORCE_CHANNEL}\\n"
+        )
+        env_path = staging / ".env"
+        env_path.write_text(env_text, encoding="utf-8")
+        try:
+            env_path.chmod(0o600)
+            staging.chmod(0o700)
+        except OSError:
+            log.warning("Could not apply private permissions to staging bot folder")
+        (staging / "bot.username").write_text(me.username or "", encoding="utf-8")
+        if not can_register_bot(BOTS_DIR, uid, MAX_CHILD_BOTS):
+            raise RuntimeError("factory capacity reached while creating bot")
+        staging.rename(folder)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        context.user_data.pop("await_token", None)
+        log.exception("Child bot files could not be created safely")
+        await rich_reply(update, context, "تعذر إنشاء ملفات البوت بأمان. لم يتم تسجيله؛ راجع سجل المصنع وحاول لاحقاً.")
+        return
+    try:
+        started = start_child(folder)
+    except Exception:
+        started = False
+        log.exception("Child bot launch failed")
     context.user_data.pop("await_token", None)
-    await rich_reply(update, context, 
-        f"اكتمل إنشاء بوتك بنجاح \nاسم البوت: @{me.username}\nرابطه: https://t.me/{me.username}\nتم تشغيله على السيرفر.",
+    status = "وتم تشغيله على السيرفر." if started else "لكن تعذر تشغيله حالياً؛ ملفاتك محفوظة وتقدر تعيد تشغيله من القائمة."
+    await rich_reply(update, context,
+        f"اكتمل إنشاء بوتك.\\nاسم البوت: @{me.username}\\nرابطه: https://t.me/{me.username}\\n{status}",
         reply_markup=menu(),
     )
 
