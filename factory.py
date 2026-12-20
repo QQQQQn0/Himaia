@@ -24,7 +24,12 @@ load_dotenv(ROOT / ".env")
 FACTORY_TOKEN = os.getenv("FACTORY_BOT_TOKEN", "").strip()
 DEVELOPER_USERNAME = os.getenv("DEVELOPER_USERNAME", "@cv3zw").strip() or "@cv3zw"
 DEVELOPER_CHANNEL = os.getenv("DEVELOPER_CHANNEL", "https://t.me/LaaEooo").strip() or "https://t.me/LaaEooo"
-OWNER_ID = int(os.getenv("FACTORY_OWNER_ID", "0") or 0)
+try:
+    OWNER_ID = int(os.getenv("FACTORY_OWNER_ID", "0") or 0)
+except ValueError as exc:
+    raise RuntimeError("FACTORY_OWNER_ID يجب أن يكون معرف تيليجرام رقمياً في ملف .env") from exc
+if OWNER_ID <= 0:
+    raise RuntimeError("يجب ضبط FACTORY_OWNER_ID بمعرف مالك المصنع في ملف .env")
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 FACTORY_FORCE_CHANNEL = os.getenv("FACTORY_FORCE_CHANNEL", "").strip()
 CHILD_FORCE_CHANNEL = os.getenv("CHILD_FORCE_CHANNEL", "").strip()
@@ -62,7 +67,7 @@ def child_dir(user_id: int) -> Path:
 
 def sync_child_files(folder: Path) -> None:
     """انسخ كل وحدات Python المطلوبة، وليس app.py وحده، حتى لا يتعطل البوت الفرعي."""
-    required = ("app.py", "ui_3mh.py", "legacy_compat.py", "legacy_command_adapter.py", "custom_replies.py", "game_logic.py", "sqlite_utils.py", "text_styler.py")
+    required = ("app.py", "ui_3mh.py", "legacy_compat.py", "legacy_runtime.py", "legacy_features.py", "legacy_command_adapter.py", "custom_replies.py", "game_logic.py", "sqlite_utils.py", "text_styler.py")
     for filename in required:
         source = ROOT / filename
         if not source.is_file():
