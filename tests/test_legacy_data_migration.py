@@ -37,6 +37,9 @@ class LegacyDataMigrationTests(unittest.TestCase):
             (root / "addrd" / "-100123" / "مرحبا.txt").write_text("أهلاً بك", encoding="utf-8")
             (root / "addrd" / "-100123" / "media" / "audio").mkdir(parents=True)
             (root / "addrd" / "-100123" / "media" / "audio" / "نشيد.txt").write_text("AUDIO_FILE_ID", encoding="utf-8")
+            (root / "addrd" / "رد_عام.txt").write_text("رد عام قديم", encoding="utf-8")
+            (root / "addrd" / "media" / "audio").mkdir(parents=True)
+            (root / "addrd" / "media" / "audio" / "صوت_عام.txt").write_text("GLOBAL_AUDIO_ID", encoding="utf-8")
             db_path = Path(temp) / "bot.sqlite3"
 
             first = migrate_legacy_chat_settings(db_path, root)
@@ -46,6 +49,8 @@ class LegacyDataMigrationTests(unittest.TestCase):
                 rules = db.execute("SELECT rules FROM group_settings WHERE chat_id=-100123").fetchone()[0]
                 text_reply = db.execute("SELECT response FROM custom_replies WHERE chat_id=-100123 AND trigger='مرحبا'").fetchone()[0]
                 media_reply = db.execute("SELECT media_type,payload FROM custom_reply_media WHERE chat_id=-100123 AND trigger='نشيد'").fetchone()
+                global_reply = db.execute("SELECT response FROM global_custom_commands WHERE trigger='رد_عام'").fetchone()[0]
+                global_media = db.execute("SELECT chat_id,media_type,payload FROM custom_reply_media WHERE chat_id=0 AND trigger='صوت_عام'").fetchone()
 
             self.assertEqual(settings["enabled"], 1)
             self.assertTrue(settings["locks"]["links"])
@@ -69,10 +74,15 @@ class LegacyDataMigrationTests(unittest.TestCase):
             self.assertEqual(text_reply, "أهلاً بك")
             self.assertEqual(media_reply[0], "audio")
             self.assertEqual(json.loads(media_reply[1])["file_id"], "AUDIO_FILE_ID")
+            self.assertEqual(global_reply, "رد عام قديم")
+            self.assertEqual(global_media[0], 0)
+            self.assertEqual(global_media[1], "audio")
+            self.assertEqual(json.loads(global_media[2])["file_id"], "GLOBAL_AUDIO_ID")
+            self.assertEqual(first["global_custom_replies_migrated"], 1)
             self.assertEqual(first["chats_migrated"], 1)
             self.assertEqual(first["roles_migrated"], 7)
             self.assertEqual(first["custom_replies_migrated"], 1)
-            self.assertEqual(first["media_replies_migrated"], 1)
+            self.assertEqual(first["media_replies_migrated"], 2)
 
             second = migrate_legacy_chat_settings(db_path, root)
             self.assertEqual(second["chats_migrated"], 0)
