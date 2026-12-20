@@ -17,7 +17,19 @@ class FactoryDeploymentTests(unittest.TestCase):
         self.assertIn("def sync_child_files", self.source)
 
     def test_create_update_and_recovery_use_sync(self):
-        self.assertGreaterEqual(self.source.count("sync_child_files(folder)"), 4)
+        self.assertGreaterEqual(self.source.count("sync_child_files(folder)"), 3)
+        self.assertIn("sync_child_files(staging)", self.source)
+
+    def test_factory_capacity_and_atomic_creation_are_wired(self):
+        self.assertIn("FACTORY_MAX_CHILD_BOTS", self.source)
+        self.assertIn("can_register_bot", self.source)
+        self.assertIn("staging.rename(folder)", self.source)
+        self.assertIn("child_process_matches", self.source)
+
+    def test_all_pid_checks_are_bound_to_expected_child_folder(self):
+        for line in self.source.splitlines():
+            if "process_alive(" in line and not line.lstrip().startswith("def "):
+                self.assertTrue(", folder)" in line or ", p)" in line, line)
 
 if __name__ == "__main__":
     unittest.main()
