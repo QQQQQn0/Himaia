@@ -1376,10 +1376,6 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
     if not msg or not chat or not user: return
     text=(msg.text or msg.caption or "").strip()
     text=adapt_legacy_text(text)
-    # توافق أوامر الترجمة القديمة: ar / en / fa / ru / tr عند الرد على رسالة.
-    if msg.reply_to_message and resolve_language(text):
-        await translate_replied_message(update, ctx, text)
-        return
     if text.startswith("__legacy_setname__ "):
         if not await is_admin(update,ctx):
             await reply(update,ctx,"تغيير اسم المجموعة للمشرفين فقط."); return
@@ -1401,6 +1397,10 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
         if channel.startswith("@"):
             markup=InlineKeyboardMarkup([[InlineKeyboardButton("الاشتراك بالقناة", url="https://t.me/"+channel[1:])]])
         await send_rich(ctx.bot, chat.id, f"لاستخدام البوت، اشترك أولاً في قناة المجموعة: {channel}", reply_to_message_id=msg.message_id, reply_markup=markup)
+        return
+    # أوامر الترجمة القديمة تعمل بعد التحقق من صلاحيات الوصول والاشتراك.
+    if msg.reply_to_message and resolve_language(text):
+        await translate_replied_message(update, ctx, text)
         return
     if await factory_broadcast_text(update,ctx,text): return
     if await factory_command(update,ctx,text): return
