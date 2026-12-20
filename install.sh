@@ -16,7 +16,7 @@ else
 fi
 mkdir -p data bots
 chmod +x run_bot.sh run_factory.sh
-python -m py_compile app.py factory.py ui_3mh.py legacy_compat.py legacy_runtime.py legacy_features.py legacy_command_adapter.py custom_replies.py text_styler.py game_logic.py sqlite_utils.py
+python -m py_compile app.py factory.py ui_3mh.py legacy_compat.py legacy_runtime.py legacy_features.py legacy_content_filters.py legacy_command_adapter.py custom_replies.py text_styler.py game_logic.py sqlite_utils.py
 python tests/smoke_check.py
 python tests/test_3mh_ui.py
 python tests/test_main_panel.py
