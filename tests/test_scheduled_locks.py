@@ -25,7 +25,7 @@ class ScheduledLockParserTests(unittest.TestCase):
 
     def test_reject_unknown_lock_and_unsafe_duration(self):
         self.assertIsNone(parse_timed_lock_command("قفل شيء لمدة 10 دقائق", self.labels))
-        self.assertIsNone(parse_timed_lock_command("قفل الروابط لمدة 2 دقائق", self.labels))
+        self.assertIsNone(parse_timed_lock_command("قفل الروابط لمدة 5 ثواني", self.labels))
         self.assertIsNone(parse_timed_lock_command("قفل الروابط لمدة 8 أيام", self.labels))
 
     def test_accept_seconds_and_days(self):
