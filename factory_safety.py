@@ -30,7 +30,7 @@ def registered_bot_count(bots_dir: str | Path) -> int:
         return 0
     return sum(
         1 for entry in root.iterdir()
-        if entry.is_dir() and (entry / ".env").is_file()
+        if entry.is_dir() and not entry.name.startswith(".") and (entry / ".env").is_file()
     )
 
 
