@@ -31,6 +31,7 @@ from scheduled_locks import parse_timed_lock_command, due_lock_rows
 from legacy_help_settings import parse_help_customization_command
 from legacy_flash_protection import apply_flash_protection
 from legacy_ban_registry import ensure_schema as ensure_ban_schema, record_ban, forget_ban, list_bans
+from source_symbols import apply_source_symbols, clean_source_symbols
 
 load_dotenv()
 LEGACY_CONFIG = runtime_config()
@@ -167,7 +168,10 @@ async def is_admin(update,ctx):
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 async def reply(update,ctx,text):
-    if update.effective_message: await send_rich(ctx.bot, update.effective_chat.id, text, reply_to_message_id=update.effective_message.message_id)
+    if update.effective_message:
+        chat_type = update.effective_chat.type if update.effective_chat else "private"
+        text = apply_source_symbols(text, runtime_setting("source_symbols", ""), chat_type)
+        await send_rich(ctx.bot, update.effective_chat.id, text, reply_to_message_id=update.effective_message.message_id)
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 # 3MH TECHNOLOGIES | لوحة تحكم الحماية الرئيسية
@@ -399,6 +403,8 @@ async def private_owner_command(update, ctx, text):
             key="private_contact_text"; label="التواصل"
         elif pending == "help_main":
             key="private_help_main_text"; label="الأوامر الرئيسية"
+        elif pending == "source_symbols":
+            key="source_symbols"; label="رموز السورس"
         elif pending.startswith("help_page_") and pending.removeprefix("help_page_").isdigit():
             page_number=pending.removeprefix("help_page_")
             if not 1 <= int(page_number) <= 10:
@@ -408,8 +414,25 @@ async def private_owner_command(update, ctx, text):
         else:
             await reply(update,ctx,"إعداد غير معروف؛ أعد المحاولة من قائمة المطور.")
             return True
-        set_runtime_setting(key,text[:3500])
-        await reply(update,ctx,"تم حفظ كليشة "+label+".")
+        value = clean_source_symbols(text) if pending == "source_symbols" else text[:3500]
+        if pending == "source_symbols" and not value:
+            await reply(update,ctx,"الرموز فارغة أو تحتوي على محارف غير مسموحة.")
+            return True
+        set_runtime_setting(key,value)
+        await reply(update,ctx,"تم حفظ "+label+".")
+        return True
+
+    if text in ("تعيين رموز السورس", "تعين رموز السورس"):
+        ctx.user_data["private_config_pending"]="source_symbols"
+        await reply(update,ctx,"أرسل الرمز أو العلامة التي تريد إظهارها قبل ردود البوت في المجموعات.")
+        return True
+    if text == "حذف رموز السورس":
+        set_runtime_setting("source_symbols","")
+        await reply(update,ctx,"تم حذف رموز السورس.")
+        return True
+    if text in ("جلب رموز السورس", "رموز السورس"):
+        current=runtime_setting("source_symbols","") or "غير محددة"
+        await reply(update,ctx,"رموز السورس الحالية: "+current)
         return True
 
     help_command = parse_help_customization_command(text)
