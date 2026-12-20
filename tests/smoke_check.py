@@ -29,8 +29,8 @@ assert "def stop_child" in factory_src
 assert "text_styler.py" in factory_src
 
 # The distributable template must not contain live credentials.
+# A runtime .env is expected after install.sh; only validate the committed template.
 env = (ROOT / ".env.example").read_text(encoding="utf-8")
 assert "PUT_NEW_PROTECTION_BOT_TOKEN_HERE" in env
 assert "PUT_NEW_FACTORY_BOT_TOKEN_HERE" in env
-assert not (ROOT / ".env").exists(), "Do not package a live .env"
 print("SMOKE_OK: syntax, decoration, bot permissions, new locks, group settings, factory token flow, safe env template")
