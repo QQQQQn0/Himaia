@@ -270,7 +270,7 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
 
         # Legacy role lists were also stored as one ID per line in these folders.
         text_role_map={"admin_user":"admin","manger":"manager","vipmem":"vip","developers":"developer"}
-        reserved_reply_files={"from_id","getrd","mod","opption"}
+        reserved_reply_files={"from_id","getrd","mod","opption","media"}
         for path in root.rglob("*.txt"):
             try:
                 resolved=path.resolve()
