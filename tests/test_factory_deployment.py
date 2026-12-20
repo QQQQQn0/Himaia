@@ -28,7 +28,7 @@ class FactoryDeploymentTests(unittest.TestCase):
     def test_all_pid_checks_are_bound_to_expected_child_folder(self):
         for line in self.source.splitlines():
             if "process_alive(" in line and not line.lstrip().startswith("def "):
-                self.assertIn("folder", line or "p", line)
+                self.assertTrue(", folder)" in line or ", p)" in line, line)
 
 if __name__ == "__main__":
     unittest.main()
