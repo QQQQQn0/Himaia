@@ -514,7 +514,7 @@ HELP_PAGES = {
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 async def help_page(update, ctx, text):
-    page = text.translate(str.maketrans("١٢٣٤٥٦٧٨", "12345678"))
+    page = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
     if page not in HELP_PAGES:
         return False
     if page == "م8":
