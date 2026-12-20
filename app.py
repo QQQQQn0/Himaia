@@ -1718,6 +1718,9 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
                     await reply(update,ctx,"تعذر تنفيذ المغادرة؛ تحقق من صلاحيات البوت.")
                 return
     if text in ("اطردني","ادفرني"):
+        if user.id in OWNER_IDS:
+            await reply(update,ctx,"حساب مالك البوت مستثنى من أمر اطردني.")
+            return
         if not s.get("kickme_enabled",0):
             return
         ctx.user_data["self_kick_pending"]={"chat_id":chat.id,"user_id":user.id,"expires":time.time()+60}
