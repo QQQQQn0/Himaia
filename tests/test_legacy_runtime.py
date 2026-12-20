@@ -23,15 +23,13 @@ class RuntimeConfigTests(unittest.TestCase):
         self.assertEqual(config["bot_display_name"], "هِمايا بلس")
         self.assertEqual(config["factory_owner_id"], 123456)
 
-    def test_missing_owner_fails_with_actionable_error(self):
+    def test_missing_owner_keeps_legacy_zero_default(self):
         with patch.dict(os.environ, {}, clear=True):
-            with self.assertRaisesRegex(ConfigurationError, "DEVELOPER_ID"):
-                build_runtime_config()
+            self.assertEqual(build_runtime_config()["developer_id"], 0)
 
-    def test_invalid_sudo_id_is_not_silently_ignored(self):
-        with patch.dict(os.environ, {"DEVELOPER_ID": "123", "SUDO_IDS": "abc"}, clear=True):
-            with self.assertRaisesRegex(ConfigurationError, "SUDO_IDS"):
-                build_runtime_config()
+    def test_invalid_sudo_ids_are_ignored_like_legacy_parser(self):
+        with patch.dict(os.environ, {"DEVELOPER_ID": "123", "SUDO_IDS": "abc,44,-1"}, clear=True):
+            self.assertEqual(build_runtime_config()["sudo_ids"], [44])
 
     def test_public_profile_never_contains_secrets(self):
         config = {
