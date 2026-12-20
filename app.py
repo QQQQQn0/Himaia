@@ -23,6 +23,7 @@ from custom_replies import custom_reply_media_payload, send_custom_media_reply
 from game_logic import answer_matches
 from text_styler import decorate_text
 from sqlite_utils import connect_sqlite
+from legacy_features import resolve_language, translate_replied_message
 
 load_dotenv()
 LEGACY_CONFIG = runtime_config()
@@ -1375,6 +1376,10 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
     if not msg or not chat or not user: return
     text=(msg.text or msg.caption or "").strip()
     text=adapt_legacy_text(text)
+    # توافق أوامر الترجمة القديمة: ar / en / fa / ru / tr عند الرد على رسالة.
+    if msg.reply_to_message and resolve_language(text):
+        await translate_replied_message(update, ctx, text)
+        return
     if text.startswith("__legacy_setname__ "):
         if not await is_admin(update,ctx):
             await reply(update,ctx,"تغيير اسم المجموعة للمشرفين فقط."); return
