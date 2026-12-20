@@ -2167,7 +2167,7 @@ async def welcome(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
         except Exception:
             default_permissions=default_member_permissions_snapshot()
     for member in m.new_chat_members:
-        if member.id==ctx.bot.id: continue
+        if member.id==ctx.bot.id or member.id in banned: continue
         if cfg.get("locks",{}).get("members"):
             try: await ctx.bot.ban_chat_member(chat.id,member.id); await ctx.bot.unban_chat_member(chat.id,member.id)
             except Exception: log.exception("new member lock failed for %s",member.id)
