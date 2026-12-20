@@ -1674,7 +1674,8 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
     if text.startswith(("وضع كلايش ", "ضع عدد الاحرف ")):
         if not await is_admin(update,ctx):
             await reply(update,ctx,"هذا الأمر للمشرفين فقط."); return
-        raw=text.split(maxsplit=2)[-1].strip().split()
+        prefix="وضع كلايش " if text.startswith("وضع كلايش ") else "ضع عدد الاحرف "
+        raw=text[len(prefix):].strip().split()
         try:
             minimum,maximum=map(int,raw)
         except (ValueError,TypeError):
