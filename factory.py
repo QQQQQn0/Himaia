@@ -105,9 +105,9 @@ def stop_child(folder: Path):
             # Give polling loop a short graceful shutdown window, then force-stop.
             import time
             deadline = time.time() + 5
-            while time.time() < deadline and process_alive(pid):
+            while time.time() < deadline and process_alive(pid, folder):
                 time.sleep(0.1)
-            if process_alive(pid): os.kill(pid, signal.SIGKILL)
+            if process_alive(pid, folder): os.kill(pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
     except Exception:
@@ -266,7 +266,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if uid != OWNER_ID:
             await rich_edit_query(q, context, "هذا الأمر للمالك فقط.", reply_markup=menu()); return
         count = registered_bot_count(BOTS_DIR)
-        running=sum(1 for p in BOTS_DIR.iterdir() if p.is_dir() and pid_path(p).exists() and process_alive(int(pid_path(p).read_text().strip())))
+        running=sum(1 for p in BOTS_DIR.iterdir() if p.is_dir() and pid_path(p).exists() and process_alive(int(pid_path(p).read_text().strip()), p))
         await rich_edit_query(q, context, f" لوحة المصنع\nعدد البوتات: {count}\nالبوتات العاملة: {running}\nالمستخدمون المسجلون: {count}\nقناة الاشتراك: {FACTORY_FORCE_CHANNEL or 'غير مفعلة'}\n\nالأوامر الإدارية: /bots /startbot /stopbot /deletebot /updateall", reply_markup=menu())
 
 
@@ -361,7 +361,7 @@ async def owner_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     running = 0
     for folder in BOTS_DIR.iterdir():
         if folder.is_dir() and pid_path(folder).exists():
-            try: running += int(process_alive(int(pid_path(folder).read_text().strip())))
+            try: running += int(process_alive(int(pid_path(folder).read_text().strip()), folder))
             except Exception: pass
     await rich_reply(update, context, f" لوحة مالك المصنع\nالبوتات المسجلة: {count}\nالبوتات العاملة: {running}\nقناة اشتراك المصنع: {FACTORY_FORCE_CHANNEL or 'غير مفعلة'}")
 
