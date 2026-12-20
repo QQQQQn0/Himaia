@@ -33,6 +33,15 @@ class FactorySafetyTests(unittest.TestCase):
             (root / "303" / ".env").write_text("BOT_TOKEN=y")
             self.assertFalse(can_register_bot(root, 202, 2))
 
+    def test_staging_folders_do_not_consume_capacity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staging = root / ".creating-202"
+            staging.mkdir()
+            (staging / ".env").write_text("BOT_TOKEN=temporary")
+            self.assertEqual(registered_bot_count(root), 0)
+            self.assertTrue(can_register_bot(root, 202, 1))
+
     def test_invalid_user_ids_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             for uid in (0, -1, "../escape", "abc"):
