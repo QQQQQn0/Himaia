@@ -17,7 +17,7 @@ from telegram import Update, ChatPermissions, InlineKeyboardButton, InlineKeyboa
 from telegram.constants import ChatType
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
 from ui_3mh import send_rich
-from legacy_compat import runtime_config, import_legacy_json_tree, import_legacy_text_tree
+from legacy_compat import runtime_config, import_legacy_json_tree, import_legacy_text_tree, migrate_legacy_chat_settings
 from legacy_command_adapter import adapt_legacy_text
 from custom_replies import custom_reply_media_payload, send_custom_media_reply
 from game_logic import answer_matches
@@ -1958,7 +1958,8 @@ def main():
     connect().close()
     imported_json = import_legacy_json_tree(DB_PATH)
     imported_text = import_legacy_text_tree(DB_PATH)
-    log.info("Legacy data snapshots imported (JSON=%s, TXT=%s)", imported_json, imported_text)
+    migrated = migrate_legacy_chat_settings(DB_PATH)
+    log.info("Legacy data snapshots imported (JSON=%s, TXT=%s); chat migration=%s", imported_json, imported_text, migrated)
     app=Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start",start)); app.add_handler(CommandHandler("help",help_cmd)); app.add_handler(CommandHandler("developer",developer_info)); app.add_handler(CommandHandler("panel",panel_command)); app.add_handler(CallbackQueryHandler(panel_callback, pattern=r"^p:"))
     app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS,welcome))
