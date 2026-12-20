@@ -27,7 +27,9 @@ def _id(value: str, key: str, *, required: bool = False) -> int:
         result = int(value)
     except (TypeError, ValueError):
         raise ConfigurationError(f"قيمة {key} يجب أن تكون رقماً صحيحاً.")
-    if result <= 0:
+    if result == 0 and not required:
+        return 0
+    if result < 0:
         raise ConfigurationError(f"قيمة {key} يجب أن تكون أكبر من صفر.")
     return result
 
