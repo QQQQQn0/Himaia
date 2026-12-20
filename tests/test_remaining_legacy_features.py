@@ -39,8 +39,12 @@ class RemainingLegacyFeatureTests(unittest.TestCase):
         self.assertIn('"المشتركين ،📋‘": "المشتركين"', ADAPTER)
 
     def test_legacy_aliases_map_to_existing_handlers(self):
-        for marker in ("قفل تعديل الميديا", "قفل الكلايش", "رفع ادمن بالكروب", "رفع مشرف"):
+        for marker in ("قفل تعديل الميديا", "قفل الكلايش", "رفع ادمن بالكروب", "رفع مشرف", "قفل السيئات", "قفل الممنوعات"):
             self.assertIn(marker, ADAPTER)
+
+    def test_legacy_flash_protection_command_is_wired(self):
+        for marker in ("قفل التفليش", "فتح التفليش", "apply_flash_protection", "anti_flood"):
+            self.assertIn(marker, APP)
 
 
 if __name__ == "__main__":
