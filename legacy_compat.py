@@ -284,8 +284,8 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
                 continue
             if not raw_text:
                 continue
-            if len(parts)==2 and parts[0] in text_role_map and parts[1].lstrip("-").isdigit():
-                chat_id=int(parts[1])
+            if len(parts)==2 and parts[0] in text_role_map and Path(parts[1]).stem.lstrip("-").isdigit():
+                chat_id=int(Path(parts[1]).stem)
                 for uid in _legacy_member_ids(re.split(r"[,;\s]+",raw_text)):
                     cur=db.execute("INSERT OR IGNORE INTO roles(chat_id,user_id,role) VALUES(?,?,?)",
                                    (chat_id,uid,text_role_map[parts[0]]))
