@@ -65,7 +65,7 @@ def child_process_matches(pid: int, folder: str | Path) -> bool:
         cwd = (proc / "cwd").resolve()
         argv = [
             item.decode("utf-8", errors="replace")
-            for item in (proc / "cmdline").read_bytes().split(b"\\0")
+            for item in (proc / "cmdline").read_bytes().split(b"\0")
             if item
         ]
         if cwd != expected or not argv:
