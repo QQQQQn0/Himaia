@@ -743,7 +743,7 @@ async def factory_command(update, ctx, text):
         with connect() as db:
             users = db.execute("SELECT COUNT(*) FROM private_users").fetchone()[0]
             groups = db.execute("SELECT COUNT(*) FROM chats").fetchone()[0]
-        await reply(update,ctx,f"إحصائيات هِمايا\\nمستخدمو الخاص الذين بدأوا البوت: {users}\\nالمجموعات المسجلة: {groups}")
+        await reply(update,ctx,f"إحصائيات هِمايا\nمستخدمو الخاص الذين بدأوا البوت: {users}\nالمجموعات المسجلة: {groups}")
         return True
     if text in ("قائمة روابط القروبات", "قائمة الروابط", "روابط القروبات"):
         with connect() as db:
