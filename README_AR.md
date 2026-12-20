@@ -256,20 +256,22 @@ git push -u origin main
 ```bash
 git clone https://github.com/USERNAME/REPOSITORY.git
 cd REPOSITORY
-chmod +x install.sh run_bot.sh run_factory.sh
+chmod +x install.sh run_bot.sh run_factory.sh manage.sh
 ./install.sh
 nano .env
-./run_bot.sh
+./manage.sh start bot
+./manage.sh status bot
+./manage.sh logs bot
 ```
 
 4. أدخل `BOT_TOKEN` و`DEVELOPER_ID` في `.env` على السيرفر فقط. لا تضع التوكن في GitHub أو داخل `app.py`.
-5. إذا تستخدم مصنع البوتات، اضبط `FACTORY_BOT_TOKEN` و`FACTORY_OWNER_ID` ثم شغّل `./run_factory.sh` في خدمة منفصلة.
+5. إذا تستخدم مصنع البوتات، اضبط `FACTORY_BOT_TOKEN` و`FACTORY_OWNER_ID` ثم شغّل `./manage.sh start factory` في خدمة منفصلة.
 6. فعّل صلاحيات البوت المطلوبة من BotFather وأضفه مشرفاً بالمجموعات والقنوات التي يحتاج إدارتها.
 
 ### فحوصات قبل النشر
 
 ```bash
-python -m py_compile app.py factory.py ui_3mh.py legacy_compat.py legacy_command_adapter.py custom_replies.py game_logic.py sqlite_utils.py text_styler.py
+python -m compileall -q .\npython preflight.py\nbash -n install.sh run_bot.sh run_factory.sh manage.sh
 python -m unittest discover -s tests -v
 ```
 
@@ -322,3 +324,17 @@ python -m unittest discover -s tests -v
 - 92 اختبار وحدة ناجح.
 - فحص ترجمة Python وفحوصات smoke ناجحة.
 - لم يتم اختبار حي شامل على Telegram أو VPS بعد؛ راجع MIGRATION_GAP_AUDIT_V7_AR.md قبل الإنتاج.
+
+
+## إدارة التشغيل على VPS
+بعد تثبيت المشروع وضبط ملف .env:
+- `./manage.sh start bot`: تشغيل بوت الحماية بالخلفية.
+- `./manage.sh status bot`: فحص حالة بوت الحماية.
+- `./manage.sh logs bot`: متابعة سجل التشغيل والأخطاء مباشرة.
+- `./manage.sh restart bot`: إعادة تشغيل البوت.
+- `./manage.sh stop bot`: إيقاف البوت.
+- استخدم نفس الأوامر مع `factory` لإدارة المصنع بشكل مستقل.
+- `python preflight.py` يفحص إعدادات البوت قبل التشغيل، و`python preflight.py --factory` يفحص إعدادات المصنع. لا يطبع أي توكن.
+- `./run_bot.sh` و`./run_factory.sh` يبقيان متاحين للتشغيل المباشر داخل جلسة SSH.
+
+مدير التشغيل يحفظ PID وسجلات الأخطاء تحت `data/`، ويتحقق من أن العملية تخص ملف المشروع قبل إيقافها. هذا التشغيل بالخلفية لا يعيد تشغيل الخدمة تلقائياً بعد إعادة إقلاع الخادم؛ إذا كانت استضافتك تدعم systemd أو مدير عمليات، فعّل التشغيل التلقائي من لوحة الاستضافة أو خدمة منفصلة.

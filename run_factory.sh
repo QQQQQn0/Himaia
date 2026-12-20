@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-python3 -m venv .venv 2>/dev/null || true
-source .venv/bin/activate
-pip install -r requirements.txt
-python factory.py
+if [[ ! -x .venv/bin/python ]]; then
+  echo "نفّذ ./install.sh أولاً لتثبيت المتطلبات."
+  exit 2
+fi
+exec .venv/bin/python factory.py
