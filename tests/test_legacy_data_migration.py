@@ -32,7 +32,7 @@ class LegacyDataMigrationTests(unittest.TestCase):
             }
             (folder / "-100123.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
             (root / "admin_user").mkdir(parents=True)
-            (root / "admin_user" / "-100123.txt").write_text("666\\n777", encoding="utf-8")
+            (root / "admin_user" / "-100123.txt").write_text("666\n777", encoding="utf-8")
             (root / "addrd" / "-100123").mkdir(parents=True)
             (root / "addrd" / "-100123" / "مرحبا.txt").write_text("أهلاً بك", encoding="utf-8")
             (root / "addrd" / "-100123" / "media" / "audio").mkdir(parents=True)
