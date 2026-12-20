@@ -29,6 +29,7 @@ from legacy_runtime import public_bot_profile
 from legacy_quran import handle_quran_message
 from scheduled_locks import parse_timed_lock_command, due_lock_rows
 from legacy_help_settings import parse_help_customization_command
+from legacy_flash_protection import apply_flash_protection
 
 load_dotenv()
 LEGACY_CONFIG = runtime_config()
@@ -1166,6 +1167,15 @@ async def group_admin_command(update,ctx,text):
     msg=update.effective_message
     chat=update.effective_chat
     user=update.effective_user
+    if text in ("قفل التفليش", "فتح التفليش", "تفعيل الحماية", "تعطيل الحماية"):
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"تفعيل أو تعطيل حماية التفليش للمشرفين فقط.")
+            return True
+        enabled = text in ("قفل التفليش", "تفعيل الحماية")
+        cfg = apply_flash_protection(settings(chat.id), enabled)
+        save(chat.id,cfg)
+        await reply(update,ctx,"تم "+("تفعيل" if enabled else "تعطيل")+" حماية التفليش وحزمة الأقفال المرتبطة بها.")
+        return True
     if text in ("تعيين اسم البوت", "تعيين اسم للبوت", "وضع اسم للبوت"):
         if not await is_admin(update,ctx):
             await reply(update,ctx,"هذا الأمر للمشرفين فقط."); return True
