@@ -158,6 +158,22 @@ LEGACY_ROLE_MAP = {
 }
 
 
+def _legacy_media_payload(media_type: str, raw_text: str):
+    media_type={"document":"document","videonote":"video_note","videonotes":"video_note",
+                "animation":"animation","sticker":"sticker","audio":"audio",
+                "voice":"voice","photo":"photo","video":"video","contact":"contact"}.get(media_type.casefold())
+    if not media_type:
+        return None, None
+    if media_type=="contact":
+        return media_type, {"phone_number":raw_text[:64],"first_name":"جهة اتصال"}
+    try:
+        decoded=json.loads(raw_text)
+        payload=decoded if isinstance(decoded,dict) and decoded.get("file_id") else {"file_id":raw_text[:2000]}
+    except json.JSONDecodeError:
+        payload={"file_id":raw_text[:2000]}
+    return media_type,payload
+
+
 def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DATA) -> dict[str, int]:
     """Convert recognized legacy per-chat JSON settings/roles into SQLite once.
 
@@ -166,7 +182,7 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
     """
     root=Path(data_root).resolve()
     db_path=Path(db_path)
-    counts={"files_seen":0,"chats_migrated":0,"roles_migrated":0,"rules_migrated":0,"text_role_files":0,"custom_replies_migrated":0,"media_replies_migrated":0}
+    counts={"files_seen":0,"chats_migrated":0,"roles_migrated":0,"rules_migrated":0,"text_role_files":0,"custom_replies_migrated":0,"media_replies_migrated":0,"global_custom_replies_migrated":0}
     if not root.exists():
         return counts
 
@@ -176,6 +192,7 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
         db.execute("CREATE TABLE IF NOT EXISTS group_settings(chat_id INTEGER PRIMARY KEY, rules TEXT DEFAULT '')")
         db.execute("CREATE TABLE IF NOT EXISTS custom_replies(chat_id INTEGER, trigger TEXT, response TEXT, PRIMARY KEY(chat_id,trigger))")
         db.execute("CREATE TABLE IF NOT EXISTS custom_reply_media(chat_id INTEGER, trigger TEXT, media_type TEXT, payload TEXT, PRIMARY KEY(chat_id,trigger))")
+        db.execute("CREATE TABLE IF NOT EXISTS global_custom_commands(trigger TEXT PRIMARY KEY, response TEXT NOT NULL, created_at INTEGER)")
         db.commit()
 
         for path in root.rglob("*.json"):
@@ -293,7 +310,35 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
                         counts["roles_migrated"]+=1
                         counts["text_role_files"]+=1
                 continue
-            if len(parts)<3 or parts[0]!="addrd" or not parts[1].lstrip("-").isdigit():
+            if parts[0]!="addrd":
+                continue
+            if len(parts)==2:
+                trigger=Path(parts[1]).stem
+                if trigger not in reserved_reply_files and 0<len(trigger)<=128:
+                    cur=db.execute("INSERT OR IGNORE INTO global_custom_commands(trigger,response,created_at) VALUES(?,?,0)",
+                                   (trigger,raw_text[:3500]))
+                    if cur.rowcount:
+                        counts["global_custom_replies_migrated"]+=1
+                continue
+            if len(parts)>=3 and parts[1]=="media":
+                chat_id=0
+                if len(parts)==3:
+                    media_folder="voice"; trigger=Path(parts[2]).stem
+                elif len(parts)==4:
+                    media_folder=parts[2]; trigger=Path(parts[3]).stem
+                else:
+                    continue
+                if trigger in reserved_reply_files or not 0<len(trigger)<=128:
+                    continue
+                media_type,payload=_legacy_media_payload(media_folder,raw_text)
+                if not media_type:
+                    continue
+                cur=db.execute("INSERT OR IGNORE INTO custom_reply_media(chat_id,trigger,media_type,payload) VALUES(?,?,?,?)",
+                               (chat_id,trigger,media_type,json.dumps(payload,ensure_ascii=False)))
+                if cur.rowcount:
+                    counts["media_replies_migrated"]+=1
+                continue
+            if len(parts)<3 or not parts[1].lstrip("-").isdigit():
                 continue
             chat_id=int(parts[1])
             if len(parts)==3:
@@ -306,22 +351,14 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
                     counts["custom_replies_migrated"]+=1
             elif len(parts) in (4,5) and parts[2]=="media":
                 if len(parts)==4:
-                    media_type="voice"; trigger=Path(parts[3]).stem
+                    media_folder="voice"; trigger=Path(parts[3]).stem
                 else:
-                    media_type=parts[3].casefold(); trigger=Path(parts[4]).stem
-                media_type={"document":"document","videonote":"video_note","videonotes":"video_note",
-                            "animation":"animation","sticker":"sticker","audio":"audio",
-                            "voice":"voice","photo":"photo","video":"video","contact":"contact"}.get(media_type)
-                if not media_type or not trigger or len(trigger)>128:
+                    media_folder=parts[3]; trigger=Path(parts[4]).stem
+                if trigger in reserved_reply_files or not 0<len(trigger)<=128:
                     continue
-                if media_type=="contact":
-                    payload={"phone_number":raw_text[:64],"first_name":"جهة اتصال"}
-                else:
-                    try:
-                        decoded=json.loads(raw_text)
-                        payload=decoded if isinstance(decoded,dict) and decoded.get("file_id") else {"file_id":raw_text[:2000]}
-                    except json.JSONDecodeError:
-                        payload={"file_id":raw_text[:2000]}
+                media_type,payload=_legacy_media_payload(media_folder,raw_text)
+                if not media_type:
+                    continue
                 cur=db.execute("INSERT OR IGNORE INTO custom_reply_media(chat_id,trigger,media_type,payload) VALUES(?,?,?,?)",
                                (chat_id,trigger,media_type,json.dumps(payload,ensure_ascii=False)))
                 if cur.rowcount:
