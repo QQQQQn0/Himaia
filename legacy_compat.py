@@ -247,12 +247,16 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
                     enabled=_legacy_bool(locks["kickme"],None)
                     if enabled is not None: settings["kickme_enabled"]=int(enabled)
 
-                db.execute("INSERT OR IGNORE INTO chats(chat_id,settings) VALUES(?,?)",
-                           (chat_id,json.dumps(settings,ensure_ascii=False)))
-                if info.get("rules"):
-                    db.execute("INSERT OR IGNORE INTO group_settings(chat_id,rules) VALUES(?,?)",
-                               (chat_id,str(info["rules"])[:3500]))
-                    counts["rules_migrated"]+=1
+                chat_cursor=db.execute("INSERT OR IGNORE INTO chats(chat_id,settings) VALUES(?,?)",
+                                        (chat_id,json.dumps(settings,ensure_ascii=False)))
+                if chat_cursor.rowcount:
+                    counts["chats_migrated"]+=1
+                rules=str(info.get("rules") or "").strip()
+                if rules and rules not in {"غير مسجل","لا توجد قوانين"}:
+                    rules_cursor=db.execute("INSERT OR IGNORE INTO group_settings(chat_id,rules) VALUES(?,?)",
+                                            (chat_id,rules[:3500]))
+                    if rules_cursor.rowcount:
+                        counts["rules_migrated"]+=1
 
                 for old_role,new_role in LEGACY_ROLE_MAP.items():
                     for uid in _legacy_member_ids(nested.get(old_role)):
@@ -260,8 +264,6 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
                                        (chat_id,uid,new_role))
                         if cur.rowcount:
                             counts["roles_migrated"]+=1
-                if db.total_changes:
-                    counts["chats_migrated"]+=1
         db.commit()
     return counts
 
