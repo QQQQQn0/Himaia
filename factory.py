@@ -318,10 +318,10 @@ async def receive_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
         (staging / "data").mkdir(exist_ok=True)
         sync_child_files(staging)
         env_text = (
-            f"BOT_TOKEN={token}\\n"
-            f"DEVELOPER_ID={uid}\\n"
-            "DATABASE_PATH=data/himaia.sqlite3\\n"
-            f"FORCE_CHANNEL={CHILD_FORCE_CHANNEL}\\n"
+            f"BOT_TOKEN={token}\n"
+            f"DEVELOPER_ID={uid}\n"
+            "DATABASE_PATH=data/himaia.sqlite3\n"
+            f"FORCE_CHANNEL={CHILD_FORCE_CHANNEL}\n"
         )
         env_path = staging / ".env"
         env_path.write_text(env_text, encoding="utf-8")
@@ -350,7 +350,7 @@ async def receive_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.pop("await_token", None)
     status = "وتم تشغيله على السيرفر." if started else "لكن تعذر تشغيله حالياً؛ ملفاتك محفوظة وتقدر تعيد تشغيله من القائمة."
     await rich_reply(update, context,
-        f"اكتمل إنشاء بوتك.\\nاسم البوت: @{me.username}\\nرابطه: https://t.me/{me.username}\\n{status}",
+        f"اكتمل إنشاء بوتك.\nاسم البوت: @{me.username}\nرابطه: https://t.me/{me.username}\n{status}",
         reply_markup=menu(),
     )
 
@@ -359,7 +359,7 @@ async def receive_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def owner_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != OWNER_ID:
         await rich_reply(update, context, "هذا الأمر للمالك فقط."); return
-    count = sum(1 for p in BOTS_DIR.iterdir() if p.is_dir() and (p / ".env").exists())
+    count = registered_bot_count(BOTS_DIR)
     running = 0
     for folder in BOTS_DIR.iterdir():
         if folder.is_dir() and pid_path(folder).exists():
