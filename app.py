@@ -28,6 +28,7 @@ from legacy_content_filters import detect_legacy_content
 from legacy_runtime import public_bot_profile
 from legacy_quran import handle_quran_message
 from scheduled_locks import parse_timed_lock_command, due_lock_rows
+from legacy_help_settings import parse_help_customization_command
 
 load_dotenv()
 LEGACY_CONFIG = runtime_config()
@@ -381,13 +382,45 @@ async def private_owner_command(update, ctx, text):
         return False
     pending=ctx.user_data.get("private_config_pending")
     if pending:
+        if text in ("الغاء", "إلغاء", "عودة"):
+            ctx.user_data.pop("private_config_pending",None)
+            await reply(update,ctx,"تم إلغاء التعيين.")
+            return True
         ctx.user_data.pop("private_config_pending",None)
         if not text:
             await reply(update,ctx,"النص فارغ؛ لم يتم حفظ الإعداد.")
             return True
-        key={"start":"private_start_text","contact":"private_contact_text"}[pending]
+        if pending == "start":
+            key="private_start_text"; label="رد الخاص"
+        elif pending == "contact":
+            key="private_contact_text"; label="التواصل"
+        elif pending == "help_main":
+            key="private_help_main_text"; label="الأوامر الرئيسية"
+        elif pending.startswith("help_page_") and pending.removeprefix("help_page_").isdigit():
+            page_number=pending.removeprefix("help_page_")
+            if not 1 <= int(page_number) <= 10:
+                await reply(update,ctx,"رقم صفحة الأوامر غير صالح.")
+                return True
+            key=f"private_help_page_{page_number}"; label=f"صفحة م{page_number}"
+        else:
+            await reply(update,ctx,"إعداد غير معروف؛ أعد المحاولة من قائمة المطور.")
+            return True
         set_runtime_setting(key,text[:3500])
-        await reply(update,ctx,"تم حفظ كليشة "+("رد الخاص." if pending=="start" else "التواصل."))
+        await reply(update,ctx,"تم حفظ كليشة "+label+".")
+        return True
+
+    help_command = parse_help_customization_command(text)
+    if help_command:
+        action,target=help_command
+        if action == "reset":
+            with connect() as db:
+                db.execute("DELETE FROM bot_runtime_settings WHERE key='private_help_main_text' OR key LIKE 'private_help_page_%'")
+            await reply(update,ctx,"تمت استعادة كليشة الأوامر والصفحات إلى النصوص الافتراضية.")
+            return True
+        pending = "help_main" if target == "main" else "help_page_"+target.split("_",1)[1]
+        ctx.user_data["private_config_pending"]=pending
+        prompt = "أرسل نص قائمة الأوامر الرئيسية الآن." if target == "main" else f"أرسل نص صفحة م{target.split('_',1)[1]} الآن."
+        await reply(update,ctx,prompt+"\nيمكنك الإلغاء بإرسال: عودة")
         return True
     commands={"تعيين رد الخاص":"start","تعيين الستارت":"start","تعيين رد التواصل":"contact"}
     if text in commands:
@@ -455,6 +488,10 @@ async def developer_info(update,ctx):
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 async def help_cmd(update,ctx):
+    custom = runtime_setting("private_help_main_text", "").strip()
+    if custom:
+        await reply(update,ctx,custom[:3500])
+        return
     # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
     lines=["أوامر هِمايا المتاحة في هذه النسخة:","/panel لفتح لوحة الحماية التفاعلية", "/developer لعرض بيانات المطور والقناة الرسمية", "تفعيل / تعطيل", "قفل الكل / فتح الكل"]
     for _,(label,lock,unlock) in LOCKS.items(): lines.append(f"{lock[0]} / {unlock[0]}")
@@ -472,7 +509,7 @@ HELP_PAGES = {
     "م5": "أوامر الرفع والتنزيل\nرفع مدير داخلي، تنزيل مدير داخلي (بالرد)\nرفع ادمن، تنزيل ادمن (بالرد)\nرفع مميز، تنزيل مميز (بالرد)\nرفع مطور، تنزيل مطور (بالرد — مالك البوت فقط)\nرفع مالك، تنزيل مالك (بالرد — مالك البوت فقط)\nقوائم: المدراء، الادمنيه، المميزين، المطورين",
     "م6": "أوامر التفعيل والتعطيل\nتفعيل / تعطيل الحماية\nتفعيل الترحيب / تعطيل الترحيب\nتفعيل الردود / تعطيل الردود\nتفعيل الحماية من السبام / تعطيل الحماية من السبام\nتفعيل التكرار / تعطيل التكرار\nتفعيل الالعاب / تعطيل الالعاب\nتفعيل اشتراك المجموعة / تعطيل اشتراك المجموعة",
     "م7": "أوامر حذف القوائم\nحذف قائمة المنع، مسح قائمة المنع\nحذف المدراء، حذف المميزين، حذف المطورين، حذف الادمنيه\nحذف ملاحظتي (بالرد)\nمسح قناة الاشتراك\nمسح رسائلي (عداد رسائلك)",
-    "م8": "أوامر مالك البوت والمطور\n/developer معلومات المطور\n/panel لوحة الحماية\nنسخة احتياطية (في الخاص لمالك البوت)\nحظر عام، الغاء عام، قائمة العام\nاضف رد عام، حذف رد عام، الردود العامة\nقائمة المجموعات، قائمة روابط القروبات، مغادرة مجموعة\nإذاعة المصنع وإدارة المجموعات عبر لوحة المصنع\nملاحظة: أوامر إدارة المصنع تتطلب تشغيل factory.py وإعداد متغيراته.",
+    "م8": "أوامر مالك البوت والمطور\n/developer معلومات المطور\n/panel لوحة الحماية\nنسخة احتياطية (في الخاص لمالك البوت)\nحظر عام، الغاء عام، قائمة العام\nاضف رد عام، حذف رد عام، الردود العامة\nقائمة المجموعات، قائمة روابط القروبات، مغادرة مجموعة\nتعيين امر الاوامر، تعيين امر م1 إلى م10، استعادة كلايش الاوامر\nإعداد رد الخاص والتواصل من الخاص\nإذاعة المصنع وإدارة المجموعات عبر لوحة المصنع\nملاحظة: أوامر إدارة المصنع تتطلب تشغيل factory.py وإعداد متغيراته.",
 }
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
@@ -487,7 +524,9 @@ async def help_page(update, ctx, text):
     elif not await is_admin(update, ctx):
         await reply(update, ctx, "صفحات الأوامر للمشرفين فقط.")
         return True
-    await reply(update, ctx, HELP_PAGES[page])
+    page_number = page[1:]
+    custom = runtime_setting(f"private_help_page_{page_number}", "").strip()
+    await reply(update, ctx, (custom or HELP_PAGES[page])[:3500])
     return True
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
