@@ -27,6 +27,7 @@ from legacy_features import resolve_language, translate_replied_message
 from legacy_content_filters import detect_legacy_content
 from legacy_runtime import public_bot_profile
 from legacy_quran import handle_quran_message
+from scheduled_locks import parse_timed_lock_command, due_lock_rows
 
 load_dotenv()
 LEGACY_CONFIG = runtime_config()
@@ -115,6 +116,7 @@ def connect():
     c.execute("CREATE TABLE IF NOT EXISTS user_notes(chat_id INTEGER, user_id INTEGER, note TEXT, updated_at INTEGER, PRIMARY KEY(chat_id,user_id))")
     c.execute("CREATE TABLE IF NOT EXISTS chat_stats(chat_id INTEGER PRIMARY KEY, title TEXT DEFAULT '', first_seen INTEGER, last_seen INTEGER, messages INTEGER DEFAULT 0)")
     c.execute("CREATE TABLE IF NOT EXISTS moderation_log(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, actor_id INTEGER, target_id INTEGER, action TEXT, created_at INTEGER)")
+    c.execute("CREATE TABLE IF NOT EXISTS scheduled_lock_changes(chat_id INTEGER, lock_key TEXT, restore_value INTEGER NOT NULL, due_at INTEGER NOT NULL, requested_by INTEGER DEFAULT 0, PRIMARY KEY(chat_id,lock_key))")
     c.commit(); return c
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
@@ -456,7 +458,7 @@ async def help_cmd(update,ctx):
     # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
     lines=["أوامر هِمايا المتاحة في هذه النسخة:","/panel لفتح لوحة الحماية التفاعلية", "/developer لعرض بيانات المطور والقناة الرسمية", "تفعيل / تعطيل", "قفل الكل / فتح الكل"]
     for _,(label,lock,unlock) in LOCKS.items(): lines.append(f"{lock[0]} / {unlock[0]}")
-    lines += ["حظر، طرد، كتم، تقييد، الغاء كتم، الغاء حظر (بالرد)","رفع مدير، تنزيل مدير (بالرد)","رفع مالك، تنزيل مالك (بالرد)","تثبيت، الغاء تثبيت، حذف (بالرد)","رفع مميز، تنزيل مميز، رفع مطور، تنزيل مطور، رفع ادمن، تنزيل ادمن، المميزين، الادمنيه","وضع رابط، حذف الرابط، الرابط", "تعيين ترحيب، حذف الترحيب، تفعيل الترحيب، تعطيل الترحيب", "تفعيل الردود، تعطيل الردود", "معرفي، اسمي، يوزري، الوقت، التاريخ، اليوم", "تحذير، مسح التحذيرات (بالرد)","فلتر كلمة، الغاء منع كلمة، قائمة المنع، حذف قائمة المنع","تفعيل الحماية من السبام، تعطيل الحماية من السبام","تفعيل التكرار، تعطيل التكرار","تفعيل الحماية من التكرار، تفعيل الحماية من السبام", "الالعاب، الاسرع، معاني، العكس، ترتيب، المختلف، سمايلات، رياضيات، الاسئلة، امثله، تخمين، المتصدرين", "نقاطي، بيع نقاطي، رسائلي، مسح رسائلي، جوائز النقاط", "اضف رد، حذف رد، الردود", "اهداء نقاط (بالرد)، الجوائز، استبدال جائزة", "عواصم، ألغاز، حيوانات، علوم", "الاعدادات، معلومات المجموعة، ايدي المجموعة، القوانين، وضع قوانين", "قناة الاشتراك، مسح قناة الاشتراك، تفاعلي، صيح للادمنية", "قفل الهاشتاك، قفل الانلاين، قفل الاستطلاعات، قفل المواقع، قفل بصمة الفيديو، قفل الردود، قفل الماركدون، قفل الملصقات المتحركة", "زخرفه <الكلمة>، زخرفة، زخرفلي، فحص البوت، كشف البوت", "وضع ملاحظة (بالرد)، ملاحظتي، حذف ملاحظتي", "بحث، الميسر، الجلالين، شرح بالإنجليزية، بحث صوتي، عودة", "ضبط حد التحذيرات 3، ضبط مدة الكتم 30"]
+    lines += ["حظر، طرد، كتم، تقييد، الغاء كتم، الغاء حظر (بالرد)","رفع مدير، تنزيل مدير (بالرد)","رفع مالك، تنزيل مالك (بالرد)","تثبيت، الغاء تثبيت، حذف (بالرد)","رفع مميز، تنزيل مميز، رفع مطور، تنزيل مطور، رفع ادمن، تنزيل ادمن، المميزين، الادمنيه","وضع رابط، حذف الرابط، الرابط", "تعيين ترحيب، حذف الترحيب، تفعيل الترحيب، تعطيل الترحيب", "تفعيل الردود، تعطيل الردود", "معرفي، اسمي، يوزري، الوقت، التاريخ، اليوم", "تحذير، مسح التحذيرات (بالرد)","فلتر كلمة، الغاء منع كلمة، قائمة المنع، حذف قائمة المنع","تفعيل الحماية من السبام، تعطيل الحماية من السبام","تفعيل التكرار، تعطيل التكرار","تفعيل الحماية من التكرار، تفعيل الحماية من السبام", "الالعاب، الاسرع، معاني، العكس، ترتيب، المختلف، سمايلات، رياضيات، الاسئلة، امثله، تخمين، المتصدرين", "نقاطي، بيع نقاطي، رسائلي، مسح رسائلي، جوائز النقاط", "اضف رد، حذف رد، الردود", "اهداء نقاط (بالرد)، الجوائز، استبدال جائزة", "عواصم، ألغاز، حيوانات، علوم", "الاعدادات، معلومات المجموعة، ايدي المجموعة، القوانين، وضع قوانين", "قناة الاشتراك، مسح قناة الاشتراك، تفاعلي، صيح للادمنية", "قفل الهاشتاك، قفل الانلاين، قفل الاستطلاعات، قفل المواقع، قفل بصمة الفيديو، قفل الردود، قفل الماركدون، قفل الملصقات المتحركة", "زخرفه <الكلمة>، زخرفة، زخرفلي، فحص البوت، كشف البوت", "وضع ملاحظة (بالرد)، ملاحظتي، حذف ملاحظتي", "بحث، الميسر، الجلالين، شرح بالإنجليزية، بحث صوتي، عودة", "قفل الروابط لمدة 10 دقائق، المؤقتات، الغاء مؤقتات الأقفال", "ضبط حد التحذيرات 3، ضبط مدة الكتم 30"]
     await reply(update,ctx,"\n".join(lines))
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
@@ -465,6 +467,7 @@ HELP_PAGES = {
     "م2": "أوامر المشرفين\nحظر، طرد، كتم، تقييد، الغاء حظر، الغاء كتم (بالرد)\nتحذير، مسح التحذيرات (بالرد)\nتثبيت، الغاء تثبيت، حذف (بالرد)\nرفع مدير، تنزيل مدير (بالرد)\nالادمنيه، صيح للادمنيه",
     "م3": "أوامر الخدمة\nالاوامر، فحص البوت، معلومات المجموعة، ايدي المجموعة، الاحصائيات\nمعرفي، اسمي، يوزري، صلاحيتي، موقعي، معلوماتي\nصورتي، جهاتي، تعديلاتي، رسائلي، تفاعلي\nالوقت، التاريخ، اليوم، الرابط، القوانين، بوت، شسمك، المطور",
     "م9": "الباحث القرآني\nبحث: ابحث عن آية بكتابة جزء منها\nالميسر: تفسير الآية بالميسر\nالجلالين: تفسير الآية بالجلالين\nشرح بالإنجليزية: معنى الآية بالإنجليزية\nبحث صوتي: اختر القارئ ثم اسم السورة أو رقمها\nعودة: إلغاء البحث والرجوع",
+    "م10": "مؤقتات الأقفال\nقفل الروابط لمدة 10 دقائق\nفتح الصور لمدة 5 دقائق\nالمؤقتات: عرض المؤقتات النشطة\nالغاء مؤقتات الأقفال: إلغاء مؤقتات المجموعة",
     "م4": "أوامر الوضع والتعيين\nوضع رابط، حذف الرابط، صنع رابط\nوضع قوانين (ثم أرسل القوانين)\nتعيين ترحيب (ثم أرسل الترحيب)، حذف الترحيب\nتعيين كليشة الايدي، حذف كليشة الايدي\nتعيين اسم البوت، تعيين كليشة مطور\nوضع قناة @ChannelName\nتفعيل اشتراك المجموعة، تعطيل اشتراك المجموعة\nضبط حد التحذيرات 3، ضبط مدة الكتم 30",
     "م5": "أوامر الرفع والتنزيل\nرفع مدير داخلي، تنزيل مدير داخلي (بالرد)\nرفع ادمن، تنزيل ادمن (بالرد)\nرفع مميز، تنزيل مميز (بالرد)\nرفع مطور، تنزيل مطور (بالرد — مالك البوت فقط)\nرفع مالك، تنزيل مالك (بالرد — مالك البوت فقط)\nقوائم: المدراء، الادمنيه، المميزين، المطورين",
     "م6": "أوامر التفعيل والتعطيل\nتفعيل / تعطيل الحماية\nتفعيل الترحيب / تعطيل الترحيب\nتفعيل الردود / تعطيل الردود\nتفعيل الحماية من السبام / تعطيل الحماية من السبام\nتفعيل التكرار / تعطيل التكرار\nتفعيل الالعاب / تعطيل الالعاب\nتفعيل اشتراك المجموعة / تعطيل اشتراك المجموعة",
@@ -1522,6 +1525,93 @@ async def anti_spam(update,ctx,msg,s,text):
             return True
     return False
 
+# 3MH TECHNOLOGIES | المؤقتات الدائمة للأقفال
+async def timed_lock_command(update, ctx, text):
+    chat=update.effective_chat
+    message=update.effective_message
+    if not chat or not message or chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
+        return False
+    if text == "المؤقتات":
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"عرض المؤقتات للمشرفين فقط."); return True
+        with connect() as db:
+            rows=db.execute("SELECT lock_key,due_at FROM scheduled_lock_changes WHERE chat_id=? ORDER BY due_at",(chat.id,)).fetchall()
+        if not rows:
+            await reply(update,ctx,"لا توجد أقفال مؤقتة مفعلة حالياً."); return True
+        lines=["المؤقتات النشطة:"]
+        for row in rows:
+            label=LOCKS.get(row["lock_key"],(row["lock_key"],))[0]
+            remaining=max(0,int(row["due_at"])-int(time.time()))
+            minutes=max(1,(remaining+59)//60)
+            lines.append(f"• {label}: يتبقى {minutes} دقيقة")
+        await reply(update,ctx,"\n".join(lines)); return True
+    if text == "الغاء مؤقتات الأقفال":
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"إلغاء المؤقتات للمشرفين فقط."); return True
+        with connect() as db:
+            cur=db.execute("DELETE FROM scheduled_lock_changes WHERE chat_id=?",(chat.id,))
+        await reply(update,ctx,f"تم إلغاء {cur.rowcount} مؤقت من المجموعة."); return True
+    labels={key:value[0] for key,value in LOCKS.items()}
+    parsed=parse_timed_lock_command(text,labels)
+    if not parsed:
+        if text.startswith(("قفل ","فتح ")) and " لمدة " in text:
+            await reply(update,ctx,"صيغة المؤقت: قفل الروابط لمدة 10 دقائق. المدة من 10 ثوانٍ إلى 7 أيام.")
+            return True
+        return False
+    if not await is_admin(update,ctx):
+        await reply(update,ctx,"المؤقتات للمشرفين فقط."); return True
+    new_value,key,seconds=parsed
+    cfg=settings(chat.id)
+    cfg.setdefault("locks",{})
+    old_value=int(bool(cfg["locks"].get(key,0)))
+    cfg["locks"][key]=new_value
+    save(chat.id,cfg)
+    due=int(time.time())+seconds
+    with connect() as db:
+        db.execute(
+            "INSERT INTO scheduled_lock_changes(chat_id,lock_key,restore_value,due_at,requested_by) VALUES(?,?,?,?,?) "
+            "ON CONFLICT(chat_id,lock_key) DO UPDATE SET due_at=excluded.due_at,requested_by=excluded.requested_by",
+            (chat.id,key,old_value,due,update.effective_user.id if update.effective_user else 0),
+        )
+    minutes=max(1,(seconds+59)//60)
+    await reply(update,ctx,f"تم {'قفل' if new_value else 'فتح'} {labels[key]} مؤقتاً. سيعود إلى حالته السابقة بعد {minutes} دقيقة.")
+    return True
+
+
+async def scheduled_lock_worker(application):
+    """Restore expired locks after their due time, including after bot restarts."""
+    while True:
+        try:
+            now=int(time.time())
+            with connect() as db:
+                rows=due_lock_rows(db,now)
+            for row in rows:
+                chat_id=int(row["chat_id"]); key=str(row["lock_key"])
+                if key not in LOCKS:
+                    with connect() as db:
+                        db.execute("DELETE FROM scheduled_lock_changes WHERE chat_id=? AND lock_key=?",(chat_id,key))
+                    continue
+                cfg=settings(chat_id)
+                cfg.setdefault("locks",{})[key]=int(row["restore_value"])
+                save(chat_id,cfg)
+                with connect() as db:
+                    db.execute("DELETE FROM scheduled_lock_changes WHERE chat_id=? AND lock_key=? AND due_at<=?",(chat_id,key,now))
+                try:
+                    label=LOCKS[key][0]
+                    await application.bot.send_message(chat_id,f"انتهى مؤقت {label} وعاد إلى حالته السابقة.")
+                except Exception:
+                    log.exception("could not announce scheduled lock restoration for chat %s",chat_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("scheduled lock worker failed")
+        await asyncio.sleep(10)
+
+
+async def post_init(application):
+    application.create_task(scheduled_lock_worker(application), name="himaia-scheduled-locks")
+
+
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
     msg,chat,user=update.effective_message,update.effective_chat,update.effective_user
@@ -1562,6 +1652,8 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
         await translate_replied_message(update, ctx, text)
         return
     if await handle_quran_message(update, ctx, text):
+        return
+    if await timed_lock_command(update,ctx,text):
         return
     if await factory_broadcast_text(update,ctx,text): return
     if await factory_command(update,ctx,text): return
@@ -1964,7 +2056,7 @@ def main():
     imported_text = import_legacy_text_tree(DB_PATH)
     migrated = migrate_legacy_chat_settings(DB_PATH)
     log.info("Legacy data snapshots imported (JSON=%s, TXT=%s); chat migration=%s", imported_json, imported_text, migrated)
-    app=Application.builder().token(TOKEN).build()
+    app=Application.builder().token(TOKEN).post_init(post_init).build()
     app.add_handler(CommandHandler("start",start)); app.add_handler(CommandHandler("help",help_cmd)); app.add_handler(CommandHandler("developer",developer_info)); app.add_handler(CommandHandler("panel",panel_command)); app.add_handler(CallbackQueryHandler(panel_callback, pattern=r"^p:"))
     app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS,welcome))
     app.add_handler(MessageHandler(filters.ALL & ~filters.StatusUpdate.ALL,handle))
