@@ -8,6 +8,7 @@
 - `app.py`: بوت الحماية للمجموعات.
 - `factory.py`: بوت مصنع البوتات المستقل.
 - `.env.example`: نموذج إعدادات الأسرار والقنوات.
+- `legacy_runtime.py`: بديل Python موحد لإعدادات `info.php` و`sudo.php` و`username.php`، مع التحقق من المعرفات وبيانات العرض العامة.
 - `requirements.txt`: المكتبات المطلوبة.
 - `source_reference/`: كل ملفات PHP الأصلية كما وردت في الأرشيف.
 - `MIGRATION_STATUS_AR.md`: تقرير تدقيق الوظائف والملفات التابعة.

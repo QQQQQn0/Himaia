@@ -24,6 +24,7 @@ from game_logic import answer_matches
 from text_styler import decorate_text
 from sqlite_utils import connect_sqlite
 from legacy_features import resolve_language, translate_replied_message
+from legacy_runtime import public_bot_profile
 
 load_dotenv()
 LEGACY_CONFIG = runtime_config()
@@ -32,6 +33,9 @@ DEVELOPER_ID = LEGACY_CONFIG["developer_id"]
 SUDO_IDS = set(LEGACY_CONFIG["sudo_ids"])
 OWNER_IDS = ({DEVELOPER_ID} if DEVELOPER_ID else set()) | SUDO_IDS
 DEVELOPER_USERNAME = LEGACY_CONFIG["developer_username"] or "@cv3zw"
+DEVELOPER_NAME = LEGACY_CONFIG["developer_name"] or "مسؤول المشروع"
+BOT_DISPLAY_NAME = LEGACY_CONFIG["bot_display_name"] or "هِمايا"
+BOT_USERNAME = LEGACY_CONFIG["bot_username"] or ""
 DEVELOPER_CHANNEL = LEGACY_CONFIG["developer_channel"] or "https://t.me/LaaEooo"
 FORCE_CHANNEL = LEGACY_CONFIG["force_channel"]  # مثال: @channelname
 FORCE_CHANNEL_2 = os.getenv("FORCE_CHANNEL_2", "").strip()
@@ -1099,11 +1103,25 @@ async def group_admin_command(update,ctx,text):
         await reply(update,ctx,f"تم منح {target_user.full_name} لقب: {legacy_titles[text]}.")
         return True
     if text in ("بوت", "شسمك", "ايش اسمك", "مسمك"):
-        await reply(update,ctx,settings(chat.id).get("bot_alias") or "هِمايا")
+        await reply(update,ctx,settings(chat.id).get("bot_alias") or BOT_DISPLAY_NAME)
         return True
-    if text in ("السورس", "سورس", "المطور", "قناة المطور"):
+    if text in ("السورس", "سورس", "المطور", "قناة المطور", "معلومات البوت", "معلومات السورس", "/developer", "/info"):
         caption=settings(chat.id).get("developer_caption")
-        await reply(update,ctx,caption or f"هِمايا - بوت الحماية\nالمطور: {DEVELOPER_USERNAME}\nالقناة: {DEVELOPER_CHANNEL}")
+        if caption:
+            await reply(update,ctx,caption)
+        else:
+            try:
+                live_bot = await ctx.bot.get_me()
+                live_username = live_bot.username or BOT_USERNAME
+            except Exception:
+                live_username = BOT_USERNAME
+            profile = public_bot_profile(LEGACY_CONFIG, live_username)
+            bot_user = profile["username"] or "غير متاح"
+            await reply(update,ctx,
+                f"{profile['name']} - بوت الحماية\\n"
+                f"معرف البوت: {bot_user}\\n"
+                f"المطور: {profile['developer_name']} {profile['developer_username']}\\n"
+                f"القناة: {profile['developer_channel']}")
         return True
     if text in ("معرفي", "اسمي", "اسميي", "يوزري", "لقبي"):
         if text == "معرفي": value=f"معرفك: {user.id}"
