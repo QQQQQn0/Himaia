@@ -32,6 +32,7 @@ from legacy_help_settings import parse_help_customization_command
 from legacy_flash_protection import apply_flash_protection
 from legacy_ban_registry import ensure_schema as ensure_ban_schema, record_ban, forget_ban, list_bans
 from source_symbols import apply_source_symbols, clean_source_symbols
+from verification import parse_verification_callback_data, default_member_permissions_snapshot, verification_restriction_permissions, verification_callback_data
 
 load_dotenv()
 LEGACY_CONFIG = runtime_config()
@@ -90,7 +91,7 @@ LOCKS = {
 }
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 FLOOD = defaultdict(lambda: deque(maxlen=12))
-DEFAULT = {"enabled":1, "link":"", "flood_limit":0, "welcome":"", "games":1, "anti_flood":0, "flood_max":5, "flood_window":8, "anti_repeat":0, "id_enabled":1, "warn_limit":3, "warn_mute_minutes":30, "welcome_enabled":1, "custom_replies_enabled":1, "character_min":0, "character_max":0, "kickme_enabled":0, "group_subscription_enabled":0, "group_subscription_channel":"", "getlink_enabled":1, "locks":{k:0 for k in LOCKS}}
+DEFAULT = {"enabled":1, "verification_enabled":0, "link":"", "flood_limit":0, "welcome":"", "games":1, "anti_flood":0, "flood_max":5, "flood_window":8, "anti_repeat":0, "id_enabled":1, "warn_limit":3, "warn_mute_minutes":30, "welcome_enabled":1, "custom_replies_enabled":1, "character_min":0, "character_max":0, "kickme_enabled":0, "group_subscription_enabled":0, "group_subscription_channel":"", "getlink_enabled":1, "locks":{k:0 for k in LOCKS}}
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 def connect():
@@ -122,6 +123,7 @@ def connect():
     c.execute("CREATE TABLE IF NOT EXISTS moderation_log(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, actor_id INTEGER, target_id INTEGER, action TEXT, created_at INTEGER)")
     ensure_ban_schema(c)
     c.execute("CREATE TABLE IF NOT EXISTS scheduled_lock_changes(chat_id INTEGER, lock_key TEXT, restore_value INTEGER NOT NULL, due_at INTEGER NOT NULL, requested_by INTEGER DEFAULT 0, PRIMARY KEY(chat_id,lock_key))")
+    c.execute("CREATE TABLE IF NOT EXISTS verification_requests(chat_id INTEGER NOT NULL, user_id INTEGER NOT NULL, message_id INTEGER DEFAULT 0, permissions_json TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL, PRIMARY KEY(chat_id,user_id))")
     c.commit(); return c
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
@@ -1229,6 +1231,27 @@ async def group_admin_command(update,ctx,text):
                 log.exception("Could not clear tracked ban for %s in %s",uid,chat.id)
         await reply(update,ctx,f"تم رفع الحظر عن {cleared} عضو. تعذر رفع الحظر عن {failed} عضو.")
         return True
+    if text in ("فتح التحقق", "قفل التحقق"):
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"إعداد التحقق للمشرفين فقط.")
+            return True
+        enabled = text == "فتح التحقق"
+        cfg=settings(chat.id); cfg["verification_enabled"]=int(enabled); save(chat.id,cfg)
+        released=0; failed=0
+        if not enabled:
+            with connect() as db:
+                pending=db.execute("SELECT user_id,permissions_json FROM verification_requests WHERE chat_id=?",(chat.id,)).fetchall()
+            for row in pending:
+                try:
+                    permissions=json.loads(row["permissions_json"] or "{}")
+                    await ctx.bot.restrict_chat_member(chat.id,row["user_id"],ChatPermissions(**permissions))
+                    with connect() as db: db.execute("DELETE FROM verification_requests WHERE chat_id=? AND user_id=?",(chat.id,row["user_id"]))
+                    released += 1
+                except Exception:
+                    failed += 1
+                    log.exception("Could not release pending verification user %s",row["user_id"])
+        await reply(update,ctx,"تم "+("فتح التحقق للأعضاء الجدد." if enabled else f"قفل التحقق. تم فك تقييد {released} عضو، وتعذر فك {failed}."))
+        return True
     if text in ("قفل التفليش", "فتح التفليش", "تفعيل الحماية", "تعطيل الحماية"):
         if not await is_admin(update,ctx):
             await reply(update,ctx,"تفعيل أو تعطيل حماية التفليش للمشرفين فقط.")
@@ -2123,7 +2146,6 @@ async def welcome(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
     m=update.effective_message; chat=update.effective_chat
     if not m or not chat or not m.new_chat_members: return
     with connect() as db: banned={r[0] for r in db.execute("SELECT user_id FROM global_bans").fetchall()}
-    # يسجل عدد الأعضاء الذين أضافهم المستخدم صاحب رسالة الخدمة، إذا كان معروفاً.
     actor=m.from_user
     if actor and actor.id not in {x.id for x in m.new_chat_members}:
         added_count=sum(1 for x in m.new_chat_members if not x.is_bot)
@@ -2134,20 +2156,71 @@ async def welcome(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
         if joined.id in banned:
             try: await ctx.bot.ban_chat_member(chat.id,joined.id)
             except Exception: log.exception("global ban enforcement failed for %s",joined.id)
-    s=settings(chat.id)
-    if not s.get("enabled",1) or not s.get("welcome_enabled",1): return
+    cfg=settings(chat.id)
+    if not cfg.get("enabled",1): return
+    verification_enabled=bool(cfg.get("verification_enabled",0))
+    default_permissions=None
+    if verification_enabled:
+        try:
+            group_info=await ctx.bot.get_chat(chat.id)
+            default_permissions=default_member_permissions_snapshot(group_info.permissions)
+        except Exception:
+            default_permissions=default_member_permissions_snapshot()
     for member in m.new_chat_members:
         if member.id==ctx.bot.id: continue
-        if s.get("locks",{}).get("members"):
+        if cfg.get("locks",{}).get("members"):
             try: await ctx.bot.ban_chat_member(chat.id,member.id); await ctx.bot.unban_chat_member(chat.id,member.id)
-            except Exception: pass
+            except Exception: log.exception("new member lock failed for %s",member.id)
             continue
-        if s.get("locks",{}).get("bots") and member.is_bot:
+        if cfg.get("locks",{}).get("bots") and member.is_bot:
             try: await ctx.bot.ban_chat_member(chat.id,member.id)
-            except Exception: pass
+            except Exception: log.exception("new bot lock failed for %s",member.id)
             continue
-        text=s.get("welcome") or "أهلاً بك {name} في {chat}"
-        await send_rich(ctx.bot, chat.id, text.replace("{name}",member.full_name).replace("{chat}",chat.title or "المجموعة"), reply_to_message_id=m.message_id)
+        if verification_enabled and not member.is_bot:
+            try:
+                await ctx.bot.restrict_chat_member(chat.id,member.id,ChatPermissions(**verification_restriction_permissions()))
+                keyboard=InlineKeyboardMarkup([[InlineKeyboardButton("أنا لست روبوت",callback_data=verification_callback_data(chat.id,member.id))]])
+                sent=await ctx.bot.send_message(chat.id,f"أهلاً {member.full_name}، أكمل التحقق حتى تتمكن من الكتابة في المجموعة.",reply_markup=keyboard,reply_to_message_id=m.message_id)
+                with connect() as db:
+                    db.execute("INSERT INTO verification_requests(chat_id,user_id,message_id,permissions_json,created_at) VALUES(?,?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET message_id=excluded.message_id,permissions_json=excluded.permissions_json,created_at=excluded.created_at",(chat.id,member.id,sent.message_id,json.dumps(default_permissions,ensure_ascii=False),int(time.time())))
+                continue
+            except Exception:
+                log.exception("new member verification could not be started for %s",member.id)
+                try:
+                    await ctx.bot.restrict_chat_member(chat.id,member.id,ChatPermissions(**default_permissions))
+                except Exception: log.exception("failed to restore permissions after verification setup failure")
+        if not cfg.get("welcome_enabled",1): continue
+        text=cfg.get("welcome") or "أهلاً بك {name} في {chat}"
+        await send_rich(ctx.bot,chat.id,text.replace("{name}",member.full_name).replace("{chat}",chat.title or "المجموعة"),reply_to_message_id=m.message_id)
+
+
+async def verification_callback(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
+    query=update.callback_query
+    if not query or not query.message:
+        return
+    parsed=parse_verification_callback_data(query.data or "")
+    if not parsed:
+        await query.answer("زر تحقق غير صالح.",show_alert=True); return
+    chat_id,user_id=parsed
+    if query.message.chat.id != chat_id or query.from_user.id != user_id:
+        await query.answer("هذا الزر مخصص للعضو الذي انضم فقط.",show_alert=True); return
+    with connect() as db:
+        row=db.execute("SELECT permissions_json FROM verification_requests WHERE chat_id=? AND user_id=?",(chat_id,user_id)).fetchone()
+    if not row:
+        await query.answer("طلب التحقق غير موجود أو انتهت صلاحيته.",show_alert=True); return
+    try:
+        permissions=json.loads(row["permissions_json"] or "{}")
+        await ctx.bot.restrict_chat_member(chat_id,user_id,ChatPermissions(**permissions))
+    except Exception:
+        log.exception("verification permission restore failed for %s",user_id)
+        await query.answer("تعذر إكمال التحقق؛ حاول مرة أخرى أو تواصل مع المشرف.",show_alert=True); return
+    with connect() as db:
+        db.execute("DELETE FROM verification_requests WHERE chat_id=? AND user_id=?",(chat_id,user_id))
+    await query.answer("تم التحقق بنجاح.")
+    try:
+        await query.edit_message_text(f"تم التحقق من {query.from_user.full_name} بنجاح. يمكنك المشاركة الآن.")
+    except Exception:
+        log.exception("verification message edit failed")
 
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
@@ -2176,7 +2249,7 @@ def main():
     migrated = migrate_legacy_chat_settings(DB_PATH)
     log.info("Legacy data snapshots imported (JSON=%s, TXT=%s); chat migration=%s", imported_json, imported_text, migrated)
     app=Application.builder().token(TOKEN).post_init(post_init).build()
-    app.add_handler(CommandHandler("start",start)); app.add_handler(CommandHandler("help",help_cmd)); app.add_handler(CommandHandler("developer",developer_info)); app.add_handler(CommandHandler("panel",panel_command)); app.add_handler(CallbackQueryHandler(panel_callback, pattern=r"^p:"))
+    app.add_handler(CommandHandler("start",start)); app.add_handler(CommandHandler("help",help_cmd)); app.add_handler(CommandHandler("developer",developer_info)); app.add_handler(CommandHandler("panel",panel_command)); app.add_handler(CallbackQueryHandler(panel_callback, pattern=r"^p:")); app.add_handler(CallbackQueryHandler(verification_callback, pattern=r"^verify:"))
     app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS,welcome))
     app.add_handler(MessageHandler(filters.ALL & ~filters.StatusUpdate.ALL,handle))
     app.add_error_handler(error_handler)
