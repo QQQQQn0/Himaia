@@ -1182,9 +1182,9 @@ async def group_admin_command(update,ctx,text):
         if not ids:
             await reply(update,ctx,"لا توجد حالات حظر مسجلة بواسطة البوت في هذه المجموعة.")
         else:
-            body="\\n".join(str(uid) for uid in ids[:100])
-            suffix=f"\\nويوجد {len(ids)-100} حالة أخرى." if len(ids)>100 else ""
-            await reply(update,ctx,"المحظورون الذين سجل البوت حظرهم:\\n"+body+suffix)
+            body="\n".join(str(uid) for uid in ids[:100])
+            suffix=f"\nويوجد {len(ids)-100} حالة أخرى." if len(ids)>100 else ""
+            await reply(update,ctx,"المحظورون الذين سجل البوت حظرهم:\n"+body+suffix)
         return True
     if text in ("مسح المحظورين", "حذف المحظورين"):
         if not await is_admin(update,ctx):
