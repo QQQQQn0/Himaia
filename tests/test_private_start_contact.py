@@ -17,6 +17,10 @@ required = (
     '"تعطيل التواصل"',
     'await ctx.bot.forward_message(chat_id=DEVELOPER_ID',
     'runtime_setting("private_start_text"',
+    '"تعيين رد الخاص ،📄‘"',
+    '"تفعيل رد الخاص ،📁‘"',
+    '"تعطيل التواصل ،📤‘"',
+    '"• تعيين رد التواصل ؛ 💥"',
 )
 missing = [item for item in required if item not in APP]
 assert not missing, f"Missing private settings features: {missing}"
