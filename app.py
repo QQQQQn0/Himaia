@@ -401,6 +401,8 @@ async def private_owner_command(update, ctx, text):
             key="private_start_text"; label="رد الخاص"
         elif pending == "contact":
             key="private_contact_text"; label="التواصل"
+        elif pending == "help_main":
+            key="private_help_main_text"; label="الأوامر الرئيسية"
         elif pending == "source_symbols":
             key="source_symbols"; label="رموز السورس"
         elif pending.startswith("help_page_") and pending.removeprefix("help_page_").isdigit():
