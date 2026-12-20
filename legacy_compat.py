@@ -165,7 +165,7 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
     """
     root=Path(data_root).resolve()
     db_path=Path(db_path)
-    counts={"files_seen":0,"chats_migrated":0,"roles_migrated":0,"rules_migrated":0}
+    counts={"files_seen":0,"chats_migrated":0,"roles_migrated":0,"rules_migrated":0,"text_role_files":0,"custom_replies_migrated":0,"media_replies_migrated":0}
     if not root.exists():
         return counts
 
@@ -173,6 +173,8 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
         db.execute("CREATE TABLE IF NOT EXISTS chats(chat_id INTEGER PRIMARY KEY, settings TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS roles(chat_id INTEGER, user_id INTEGER, role TEXT, PRIMARY KEY(chat_id,user_id,role))")
         db.execute("CREATE TABLE IF NOT EXISTS group_settings(chat_id INTEGER PRIMARY KEY, rules TEXT DEFAULT '')")
+        db.execute("CREATE TABLE IF NOT EXISTS custom_replies(chat_id INTEGER, trigger TEXT, response TEXT, PRIMARY KEY(chat_id,trigger))")
+        db.execute("CREATE TABLE IF NOT EXISTS custom_reply_media(chat_id INTEGER, trigger TEXT, media_type TEXT, payload TEXT, PRIMARY KEY(chat_id,trigger))")
         db.commit()
 
         for path in root.rglob("*.json"):
@@ -258,12 +260,71 @@ def migrate_legacy_chat_settings(db_path: str | Path, data_root: str | Path = DA
                     if rules_cursor.rowcount:
                         counts["rules_migrated"]+=1
 
+                role_source=nested if nested else config
                 for old_role,new_role in LEGACY_ROLE_MAP.items():
-                    for uid in _legacy_member_ids(nested.get(old_role)):
+                    for uid in _legacy_member_ids(role_source.get(old_role)):
                         cur=db.execute("INSERT OR IGNORE INTO roles(chat_id,user_id,role) VALUES(?,?,?)",
                                        (chat_id,uid,new_role))
                         if cur.rowcount:
                             counts["roles_migrated"]+=1
+
+        # Legacy role lists were also stored as one ID per line in these folders.
+        text_role_map={"admin_user":"admin","manger":"manager","vipmem":"vip","developers":"developer"}
+        reserved_reply_files={"from_id","getrd","mod","opption"}
+        for path in root.rglob("*.txt"):
+            try:
+                resolved=path.resolve()
+                if root not in resolved.parents or not resolved.is_file():
+                    continue
+                rel=resolved.relative_to(root)
+                parts=rel.parts
+                raw_text=resolved.read_text(encoding="utf-8").strip()
+            except (OSError,UnicodeError,ValueError):
+                continue
+            if not raw_text:
+                continue
+            if len(parts)==2 and parts[0] in text_role_map and parts[1].lstrip("-").isdigit():
+                chat_id=int(parts[1])
+                for uid in _legacy_member_ids(re.split(r"[,;\s]+",raw_text)):
+                    cur=db.execute("INSERT OR IGNORE INTO roles(chat_id,user_id,role) VALUES(?,?,?)",
+                                   (chat_id,uid,text_role_map[parts[0]]))
+                    if cur.rowcount:
+                        counts["roles_migrated"]+=1
+                        counts["text_role_files"]+=1
+                continue
+            if len(parts)<3 or parts[0]!="addrd" or not parts[1].lstrip("-").isdigit():
+                continue
+            chat_id=int(parts[1])
+            if len(parts)==3:
+                trigger=Path(parts[2]).stem
+                if trigger in reserved_reply_files or len(trigger)>128:
+                    continue
+                cur=db.execute("INSERT OR IGNORE INTO custom_replies(chat_id,trigger,response) VALUES(?,?,?)",
+                               (chat_id,trigger,raw_text[:3500]))
+                if cur.rowcount:
+                    counts["custom_replies_migrated"]+=1
+            elif len(parts) in (4,5) and parts[2]=="media":
+                if len(parts)==4:
+                    media_type="voice"; trigger=Path(parts[3]).stem
+                else:
+                    media_type=parts[3].casefold(); trigger=Path(parts[4]).stem
+                media_type={"document":"document","videonote":"video_note","videonotes":"video_note",
+                            "animation":"animation","sticker":"sticker","audio":"audio",
+                            "voice":"voice","photo":"photo","video":"video","contact":"contact"}.get(media_type)
+                if not media_type or not trigger or len(trigger)>128:
+                    continue
+                if media_type=="contact":
+                    payload={"phone_number":raw_text[:64],"first_name":"جهة اتصال"}
+                else:
+                    try:
+                        decoded=json.loads(raw_text)
+                        payload=decoded if isinstance(decoded,dict) and decoded.get("file_id") else {"file_id":raw_text[:2000]}
+                    except json.JSONDecodeError:
+                        payload={"file_id":raw_text[:2000]}
+                cur=db.execute("INSERT OR IGNORE INTO custom_reply_media(chat_id,trigger,media_type,payload) VALUES(?,?,?,?)",
+                               (chat_id,trigger,media_type,json.dumps(payload,ensure_ascii=False)))
+                if cur.rowcount:
+                    counts["media_replies_migrated"]+=1
         db.commit()
     return counts
 
