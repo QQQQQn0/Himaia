@@ -1035,7 +1035,7 @@ async def custom_reply_command(update, ctx, text):
         return False
     with connect() as db:
         row=db.execute("SELECT response FROM custom_replies WHERE chat_id=? AND trigger=?",(chat.id,text)).fetchone()
-        media=db.execute("SELECT media_type,payload FROM custom_reply_media WHERE chat_id=? AND trigger=?",(chat.id,text)).fetchone()
+        media=db.execute("SELECT media_type,payload FROM custom_reply_media WHERE chat_id IN (?,0) AND trigger=? ORDER BY CASE WHEN chat_id=? THEN 0 ELSE 1 END LIMIT 1",(chat.id,text,chat.id)).fetchone()
     if row:
         await reply(update,ctx,row[0]); return True
     if media:
