@@ -10,7 +10,7 @@ class SourceSymbolsTests(unittest.TestCase):
         self.assertEqual(apply_source_symbols("تم", "✦", "private"), "تم")
 
     def test_prefix_is_sanitized_and_bounded(self):
-        self.assertEqual(clean_source_symbols("  ✦\\n<bad>&;  "), "✦bad")
+        self.assertEqual(clean_source_symbols("  ✦\n<bad>&;  "), "✦bad")
         self.assertLessEqual(len(clean_source_symbols("x" * 100)), 20)
 
     def test_empty_prefix_preserves_message(self):
