@@ -333,6 +333,8 @@ async def receive_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
         (staging / "bot.username").write_text(me.username or "", encoding="utf-8")
         if not can_register_bot(BOTS_DIR, uid, MAX_CHILD_BOTS):
             raise RuntimeError("factory capacity reached while creating bot")
+        if folder.exists():
+            raise FileExistsError("user bot folder appeared during creation")
         staging.rename(folder)
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
@@ -374,7 +376,7 @@ async def list_bots(update: Update, context: ContextTypes.DEFAULT_TYPE):
     for folder in sorted(BOTS_DIR.iterdir()):
         if not folder.is_dir() or not (folder/".env").exists(): continue
         username=(folder/"bot.username").read_text(encoding="utf-8").strip() if (folder/"bot.username").exists() else "غير معروف"
-        try: alive=process_alive(int(pid_path(folder).read_text().strip()))
+        try: alive=process_alive(int(pid_path(folder).read_text().strip()), folder)
         except Exception: alive=False
         lines.append(f"المستخدم {folder.name} | @{username} | {'يعمل' if alive else 'متوقف'}")
     await rich_reply(update, context, "قائمة البوتات المصنوعة:\\n"+("\\n".join(lines) if lines else "لا توجد بوتات."))
