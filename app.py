@@ -80,10 +80,11 @@ LOCKS = {
  "profanity": ("الألفاظ النابية", ("قفل الفشار",), ("فتح الفشار",)),
  "sectarian": ("الطائفية", ("قفل الطائفية", "قفل الطائفيه"), ("فتح الطائفية", "فتح الطائفيه")),
  "persian": ("اللغة الفارسية", ("قفل الفارسية", "قفل الفارسيه"), ("فتح الفارسية", "فتح الفارسيه")),
+ "character": ("طول الرسالة", ("قفل الكلايش",), ("فتح الكلايش",)),
 }
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 FLOOD = defaultdict(lambda: deque(maxlen=12))
-DEFAULT = {"enabled":1, "link":"", "flood_limit":0, "welcome":"", "games":1, "anti_flood":0, "flood_max":5, "flood_window":8, "anti_repeat":0, "id_enabled":1, "warn_limit":3, "warn_mute_minutes":30, "welcome_enabled":1, "custom_replies_enabled":1, "group_subscription_enabled":0, "group_subscription_channel":"", "getlink_enabled":1, "locks":{k:0 for k in LOCKS}}
+DEFAULT = {"enabled":1, "link":"", "flood_limit":0, "welcome":"", "games":1, "anti_flood":0, "flood_max":5, "flood_window":8, "anti_repeat":0, "id_enabled":1, "warn_limit":3, "warn_mute_minutes":30, "welcome_enabled":1, "custom_replies_enabled":1, "character_min":0, "character_max":0, "kickme_enabled":0, "group_subscription_enabled":0, "group_subscription_channel":"", "getlink_enabled":1, "locks":{k:0 for k in LOCKS}}
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 def connect():
@@ -1670,6 +1671,57 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
             await reply(update,ctx,"تعذر فحص البوتات الإدارية.")
         return
     # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
+    if text.startswith(("وضع كلايش ", "ضع عدد الاحرف ")):
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"هذا الأمر للمشرفين فقط."); return
+        raw=text.split(maxsplit=2)[-1].strip().split()
+        try:
+            minimum,maximum=map(int,raw)
+        except (ValueError,TypeError):
+            await reply(update,ctx,"اكتب الأمر بهذا الشكل: وضع كلايش 5 200")
+            return
+        if len(raw)!=2 or minimum<0 or maximum<1 or minimum>maximum or maximum>4000:
+            await reply(update,ctx,"الحد الأدنى والأعلى غير صالحين. الحد الأعلى 4000 حرف.")
+            return
+        s["character_min"]=minimum; s["character_max"]=maximum; save(chat.id,s)
+        await reply(update,ctx,f"تم ضبط طول الرسالة من {minimum} إلى {maximum} حرف.")
+        return
+    if text in ("تفعيل اطردني","تفعيل ادفرني","تعطيل اطردني","تعطيل ادفرني"):
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"هذا الأمر للمشرفين فقط."); return
+        s["kickme_enabled"]=int(text.startswith("تفعيل")); save(chat.id,s)
+        await reply(update,ctx,"تم "+("تفعيل" if s["kickme_enabled"] else "تعطيل")+" أمر اطردني.")
+        return
+    pending_kick=ctx.user_data.get("self_kick_pending")
+    if pending_kick:
+        if pending_kick.get("chat_id")==chat.id and pending_kick.get("user_id")==user.id:
+            if time.time()>pending_kick.get("expires",0) or text=="لا":
+                ctx.user_data.pop("self_kick_pending",None)
+                await reply(update,ctx,"تم إلغاء طلب المغادرة.")
+                return
+            if text=="نعم":
+                ctx.user_data.pop("self_kick_pending",None)
+                try:
+                    member=await ctx.bot.get_chat_member(chat.id,user.id)
+                    if member.status in ("creator","administrator"):
+                        await reply(update,ctx,"لا يمكن استخدام اطردني وأنت مشرف في المجموعة.")
+                        return
+                    invite=await ctx.bot.export_chat_invite_link(chat.id)
+                    await ctx.bot.ban_chat_member(chat.id,user.id)
+                    await ctx.bot.unban_chat_member(chat.id,user.id)
+                    try: await ctx.bot.send_message(user.id,"تمت مغادرتك للمجموعة بناءً على طلبك. رابط العودة:\n"+invite)
+                    except Exception: pass
+                    await reply(update,ctx,"تم تنفيذ طلب مغادرتك.")
+                except Exception:
+                    log.exception("self kick failed")
+                    await reply(update,ctx,"تعذر تنفيذ المغادرة؛ تحقق من صلاحيات البوت.")
+                return
+    if text in ("اطردني","ادفرني"):
+        if not s.get("kickme_enabled",0):
+            return
+        ctx.user_data["self_kick_pending"]={"chat_id":chat.id,"user_id":user.id,"expires":time.time()+60}
+        await reply(update,ctx,"هل أنت متأكد من مغادرة المجموعة؟ أرسل نعم للتأكيد أو لا للإلغاء خلال دقيقة.")
+        return
     if text in ("تفعيل","تعطيل"):
         if await is_admin(update,ctx): s["enabled"]=int(text=="تفعيل"); save(chat.id,s); await reply(update,ctx,"تم " + ("تفعيل" if s["enabled"] else "تعطيل") + " الحماية.")
         return
@@ -1744,6 +1796,12 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
         member=await ctx.bot.get_chat_member(chat.id,user.id)
         if member.status in ("administrator","creator"): return
     except Exception: pass
+    if text and s.get("locks",{}).get("character"):
+        minimum=int(s.get("character_min",0)); maximum=int(s.get("character_max",0))
+        if (minimum and len(text)<minimum) or (maximum and len(text)>maximum):
+            try: await msg.delete()
+            except Exception: log.exception("character length lock deletion failed")
+            return
     legacy_filter=detect_legacy_content(text,s.get("locks",{}))
     if legacy_filter:
         try: await msg.delete()
