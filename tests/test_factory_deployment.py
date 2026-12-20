@@ -17,7 +17,8 @@ class FactoryDeploymentTests(unittest.TestCase):
         self.assertIn("def sync_child_files", self.source)
 
     def test_create_update_and_recovery_use_sync(self):
-        self.assertGreaterEqual(self.source.count("sync_child_files(folder)"), 4)
+        self.assertGreaterEqual(self.source.count("sync_child_files(folder)"), 3)
+        self.assertIn("sync_child_files(staging)", self.source)
 
     def test_factory_capacity_and_atomic_creation_are_wired(self):
         self.assertIn("FACTORY_MAX_CHILD_BOTS", self.source)
