@@ -53,7 +53,7 @@ class RemainingLegacyFeatureTests(unittest.TestCase):
         self.assertIn("chat_bans", BAN_REGISTRY)
 
     def test_legacy_new_member_verification_is_wired(self):
-        for marker in ("فتح التحقق", "قفل التحقق", "verification_enabled", "verification_requests", "verification_callback", "أنا لست روبوت"):
+        for marker in ("فتح التحقق", "قفل التحقق", "verification_enabled", "verification_requests", "verification_callback", "أنا لست روبوت", "member.id in banned"):
             self.assertIn(marker, APP)
 
 
