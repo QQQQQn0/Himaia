@@ -7,6 +7,7 @@ import json, os, re, sqlite3
 from contextlib import closing
 from pathlib import Path
 from typing import Any
+from legacy_runtime import build_runtime_config
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -15,17 +16,8 @@ def env_value(name: str, default: str = "") -> str:
     return os.getenv(name, default).strip()
 
 def runtime_config() -> dict[str, Any]:
-    """بديل ملفات info.php وsudo.php وusername.php؛ الأسرار من .env فقط."""
-    return {
-        "bot_token": env_value("BOT_TOKEN"),
-        "developer_id": int(env_value("DEVELOPER_ID", "0") or 0),
-        "developer_username": env_value("DEVELOPER_USERNAME", "@cv3zw"),
-        "developer_channel": env_value("DEVELOPER_CHANNEL", "https://t.me/LaaEooo"),
-        "sudo_ids": _csv_ids(env_value("SUDO_IDS", "")),
-        "force_channel": env_value("FORCE_CHANNEL"),
-        "factory_token": env_value("FACTORY_BOT_TOKEN"),
-        "factory_owner_id": int(env_value("FACTORY_OWNER_ID", "0") or 0),
-    }
+    """بديل آمن لملفات info.php وsudo.php وusername.php."""
+    return build_runtime_config()
 
 def _csv_ids(value: str) -> list[int]:
     out=[]
