@@ -328,6 +328,44 @@ def set_runtime_setting(key, value):
         db.execute("INSERT INTO bot_runtime_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,str(value)))
 
 
+async def render_legacy_id_template(template, update, ctx):
+    """Render legacy ID placeholders using counters available to Telegram Bot API."""
+    user=update.effective_user; chat=update.effective_chat
+    with connect() as db:
+        msg_row=db.execute("SELECT messages FROM message_wallet WHERE chat_id=? AND user_id=?",(chat.id,user.id)).fetchone()
+        edit_row=db.execute("SELECT edits FROM member_edit_stats WHERE chat_id=? AND user_id=?",(chat.id,user.id)).fetchone()
+        add_row=db.execute("SELECT added FROM member_added_stats WHERE chat_id=? AND user_id=?",(chat.id,user.id)).fetchone()
+        point_row=db.execute("SELECT points FROM points WHERE chat_id=? AND user_id=?",(chat.id,user.id)).fetchone()
+        total_row=db.execute("SELECT COALESCE(SUM(messages),0) FROM message_wallet WHERE chat_id=?",(chat.id,)).fetchone()
+    messages=msg_row[0] if msg_row else 0
+    edits=edit_row[0] if edit_row else 0
+    added=add_row[0] if add_row else 0
+    points=point_row[0] if point_row else 0
+    total=total_row[0] if total_row else 0
+    rate=(str(round(messages/total*100,1))+"%") if total else "0%"
+    try:
+        photos=(await ctx.bot.get_user_profile_photos(user.id,limit=1)).total_count
+    except Exception:
+        photos="غير متاح"
+    try:
+        member=await ctx.bot.get_chat_member(chat.id,user.id)
+        rank={"creator":"منشئ المجموعة","administrator":"مشرف","member":"عضو","restricted":"مقيد","left":"غادر","kicked":"محظور"}.get(member.status,member.status)
+    except Exception:
+        rank="غير معروف"
+    values={
+        "username":"@"+user.username if user.username else "لا يوجد",
+        "id":str(user.id),"name":user.full_name,"photos":str(photos),"rank":rank,
+        "msgs":str(messages),"formsg":str(total),"rate":rate,"nkat":str(points),
+        "cont":"غير متاح عبر Bot API","edit":str(edits),"idgp":str(chat.id),
+        "added":str(added),"chat":str(chat.id),
+    }
+    rendered=template
+    for key,value in values.items():
+        rendered=rendered.replace("{"+key+"}",value).replace("%"+key+"%",value)
+        rendered=re.sub(r"(?<![A-Za-z0-9_])"+re.escape(key)+r"(?![A-Za-z0-9_])",lambda _:value,rendered)
+    return rendered[:3500]
+
+
 async def private_owner_command(update, ctx, text):
     """Owner-only replacements for legacy private start/contact reply settings."""
     user=update.effective_user; chat=update.effective_chat
@@ -1107,7 +1145,7 @@ async def group_admin_command(update,ctx,text):
         if not await is_admin(update,ctx):
             await reply(update,ctx,"هذا الأمر للمشرفين فقط."); return True
         ctx.user_data["await_id_template"] = chat.id
-        await reply(update,ctx,"أرسل نص كليشة الايدي الآن. المتغيرات المتاحة: {name} و{id} و{chat} و{username}")
+        await reply(update,ctx,"أرسل نص كليشة الايدي الآن. المتغيرات المدعومة: username وid وname وphotos وrank وmsgs وformsg وrate وnkat وcont وedit وidgp، ويمكن كتابتها بين أقواس مثل {name}.")
         return True
     if ctx.user_data.get("await_id_template") == chat.id:
         if not await is_admin(update,ctx):
@@ -1272,7 +1310,7 @@ async def group_admin_command(update,ctx,text):
         if not settings(chat.id).get("id_enabled",1): await reply(update,ctx,"ميزة الايدي معطلة في هذه المجموعة."); return True
         template=settings(chat.id).get("id_template")
         if template:
-            value=template.replace("{name}",u.full_name).replace("{id}",str(u.id)).replace("{chat}",str(chat.id)).replace("{username}",("@"+u.username) if u.username else "لا يوجد")
+            value=await render_legacy_id_template(template,update,ctx)
             await reply(update,ctx,value)
         else:
             await reply(update,ctx,f"اسمك: {u.full_name}\nمعرفك: {u.id}\nمعرف المجموعة: {chat.id}")
