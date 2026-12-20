@@ -364,10 +364,9 @@ async def render_legacy_id_template(template, update, ctx):
         "cont":"غير متاح عبر Bot API","edit":str(edits),"idgp":str(chat.id),
         "added":str(added),"chat":str(chat.id),
     }
-    rendered=template
-    for key,value in values.items():
-        rendered=rendered.replace("{"+key+"}",value).replace("%"+key+"%",value)
-        rendered=re.sub(r"(?<![A-Za-z0-9_])"+re.escape(key)+r"(?![A-Za-z0-9_])",lambda _:value,rendered)
+    names="|".join(re.escape(key) for key in values)
+    token_pattern=re.compile(r"\\{("+names+r")\\}|%("+names+r")%|(?<![A-Za-z0-9_])("+names+r")(?![A-Za-z0-9_])")
+    rendered=token_pattern.sub(lambda match: values[next(group for group in match.groups() if group)],template)
     return rendered[:3500]
 
 
@@ -1538,6 +1537,10 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
         return
     if await private_owner_command(update,ctx,text): return
     if chat.type==ChatType.PRIVATE and user.id not in OWNER_IDS:
+        if not await force_sub_ok(update,ctx):
+            required_channels=", ".join(ch for ch in (FORCE_CHANNEL,FORCE_CHANNEL_2) if ch)
+            await reply(update,ctx,f"اشترك أولاً في قنوات الاشتراك المطلوبة: {required_channels} ثم أعد المحاولة.")
+            return
         if await private_contact_message(update,ctx): return
         return
     s=settings(chat.id)
