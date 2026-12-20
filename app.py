@@ -24,6 +24,7 @@ from game_logic import answer_matches
 from text_styler import decorate_text
 from sqlite_utils import connect_sqlite
 from legacy_features import resolve_language, translate_replied_message
+from legacy_runtime import public_bot_profile
 
 load_dotenv()
 LEGACY_CONFIG = runtime_config()
@@ -1104,9 +1105,23 @@ async def group_admin_command(update,ctx,text):
     if text in ("بوت", "شسمك", "ايش اسمك", "مسمك"):
         await reply(update,ctx,settings(chat.id).get("bot_alias") or BOT_DISPLAY_NAME)
         return True
-    if text in ("السورس", "سورس", "المطور", "قناة المطور"):
+    if text in ("السورس", "سورس", "المطور", "قناة المطور", "معلومات البوت", "معلومات السورس", "/developer", "/info"):
         caption=settings(chat.id).get("developer_caption")
-        await reply(update,ctx,caption or f"{BOT_DISPLAY_NAME} - بوت الحماية\nالمطور: {DEVELOPER_NAME} {DEVELOPER_USERNAME}\nالقناة: {DEVELOPER_CHANNEL}")
+        if caption:
+            await reply(update,ctx,caption)
+        else:
+            try:
+                live_bot = await ctx.bot.get_me()
+                live_username = live_bot.username or BOT_USERNAME
+            except Exception:
+                live_username = BOT_USERNAME
+            profile = public_bot_profile(LEGACY_CONFIG, live_username)
+            bot_user = profile["username"] or "غير متاح"
+            await reply(update,ctx,
+                f"{profile['name']} - بوت الحماية\\n"
+                f"معرف البوت: {bot_user}\\n"
+                f"المطور: {profile['developer_name']} {profile['developer_username']}\\n"
+                f"القناة: {profile['developer_channel']}")
         return True
     if text in ("معرفي", "اسمي", "اسميي", "يوزري", "لقبي"):
         if text == "معرفي": value=f"معرفك: {user.id}"
