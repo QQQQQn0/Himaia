@@ -26,7 +26,7 @@ class QuranServiceError(RuntimeError):
 def normalize_arabic(value: str) -> str:
     value = unicodedata.normalize("NFKD", value or "")
     value = "".join(ch for ch in value if unicodedata.category(ch) != "Mn")
-    value = value.replace("ـ", "").replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+    value = value.replace("ـ", "").replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
     value = value.replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي")
     return " ".join(value.casefold().split())
 
