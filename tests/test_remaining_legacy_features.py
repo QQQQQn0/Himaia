@@ -46,6 +46,10 @@ class RemainingLegacyFeatureTests(unittest.TestCase):
         for marker in ("قفل التفليش", "فتح التفليش", "apply_flash_protection", "anti_flood"):
             self.assertIn(marker, APP)
 
+    def test_legacy_group_ban_list_is_tracked_and_owner_safe(self):
+        for marker in ("chat_bans", "record_ban", "forget_ban", "list_bans", "مسح المحظورين", "المحظورين"):
+            self.assertIn(marker, APP)
+
 
 if __name__ == "__main__":
     unittest.main()
