@@ -33,6 +33,11 @@ class RemainingLegacyFeatureTests(unittest.TestCase):
         for marker in ("مجموع الرسائل", "رسائل الكل", "عدد الرسائل", "message_wallet", "التحذيرات المسجلة"):
             self.assertIn(marker, APP)
 
+    def test_legacy_subscriber_count_is_owner_only_and_uses_private_registry(self):
+        for marker in ("عدد المشتركين", "المشتركين", "private_users", "مستخدمو الخاص الذين بدأوا البوت"):
+            self.assertIn(marker, APP)
+        self.assertIn('"المشتركين ،📋‘": "المشتركين"', ADAPTER)
+
     def test_legacy_aliases_map_to_existing_handlers(self):
         for marker in ("قفل تعديل الميديا", "قفل الكلايش", "رفع ادمن بالكروب", "رفع مشرف"):
             self.assertIn(marker, ADAPTER)
