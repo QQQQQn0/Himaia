@@ -283,18 +283,22 @@ async def receive_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         await update.effective_message.delete()
     except Exception:
-        log.warning("Could not delete the submitted token message")
-    if len(token) < 30 or ":" not in token:
+        # Never retain or use a credential that remains visible in chat history.
+        context.user_data.pop("await_token", None)
+        log.exception("Could not delete the submitted token message; refusing token")
+        await rich_reply(
+            update,
+            context,
+            "تعذر حذف رسالة التوكن، لذلك رفضت استخدامها. احذف الرسالة يدوياً وألغِ هذا التوكن من BotFather وأنشئ توكناً جديداً قبل المحاولة.",
+        )
+        return
+    if any(ch.isspace() for ch in token) or len(token) > 120 or len(token) < 30 or ":" not in token:
         await rich_reply(update, context, "صيغة التوكن غير صحيحة. أرسل توكن BotFather الصحيح أو /cancel.")
         return
     try:
         me = await token_is_valid(token)
     except Exception:
         await rich_reply(update, context, "التوكن غير صالح أو تعذر الاتصال. تأكد منه وحاول مجدداً.")
-        return
-    # Never accept a token containing whitespace or overlong malformed payloads.
-    if any(ch.isspace() for ch in token) or len(token) > 120:
-        await rich_reply(update, context, "صيغة التوكن غير صحيحة. أرسل التوكن كما استلمته من BotFather.")
         return
     folder = child_dir(update.effective_user.id)
     if folder.exists():
