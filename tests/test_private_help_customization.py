@@ -27,6 +27,11 @@ class PrivateHelpCustomizationWiringTests(unittest.TestCase):
     def test_arabic_ten_is_supported_for_page_lookup(self):
         self.assertIn('str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")', APP)
 
+    def test_source_symbols_are_owner_configured_and_group_scoped(self):
+        for marker in ("تعيين رموز السورس", "حذف رموز السورس", "جلب رموز السورس", "apply_source_symbols", "source_symbols"):
+            self.assertIn(marker, APP)
+        self.assertIn("apply_source_symbols", (ROOT / "source_symbols.py").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
