@@ -24,6 +24,7 @@ from game_logic import answer_matches
 from text_styler import decorate_text
 from sqlite_utils import connect_sqlite
 from legacy_features import resolve_language, translate_replied_message
+from legacy_content_filters import detect_legacy_content
 from legacy_runtime import public_bot_profile
 
 load_dotenv()
@@ -75,6 +76,10 @@ LOCKS = {
  "english": ("اللغة الإنجليزية", ("قفل الانكليزيه", "قفل الانجليزية"), ("فتح الانكليزيه", "فتح الانجليزية")),
  "arabic": ("اللغة العربية", ("قفل العربيه", "قفل العربية"), ("فتح العربيه", "فتح العربية")),
  "online": ("معرفات المستخدمين", ("قفل الاونلاين", "قفل المعرفات"), ("فتح الاونلاين", "فتح المعرفات")),
+ "blasphemy": ("الألفاظ الدينية المسيئة", ("قفل الكفر",), ("فتح الكفر",)),
+ "profanity": ("الألفاظ النابية", ("قفل الفشار",), ("فتح الفشار",)),
+ "sectarian": ("الطائفية", ("قفل الطائفية", "قفل الطائفيه"), ("فتح الطائفية", "فتح الطائفيه")),
+ "persian": ("اللغة الفارسية", ("قفل الفارسية", "قفل الفارسيه"), ("فتح الفارسية", "فتح الفارسيه")),
 }
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 FLOOD = defaultdict(lambda: deque(maxlen=12))
@@ -1736,6 +1741,11 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
         member=await ctx.bot.get_chat_member(chat.id,user.id)
         if member.status in ("administrator","creator"): return
     except Exception: pass
+    legacy_filter=detect_legacy_content(text,s.get("locks",{}))
+    if legacy_filter:
+        try: await msg.delete()
+        except Exception: log.exception("legacy content filter deletion failed (%s)",legacy_filter)
+        return
     media=None
     if msg.photo: media="photo"
     elif msg.video_note: media="videonotes"
