@@ -17,13 +17,14 @@ from telegram import Update, ChatPermissions, InlineKeyboardButton, InlineKeyboa
 from telegram.constants import ChatType
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
 from ui_3mh import send_rich
-from legacy_compat import runtime_config, import_legacy_json_tree, import_legacy_text_tree
+from legacy_compat import runtime_config, import_legacy_json_tree, import_legacy_text_tree, migrate_legacy_chat_settings
 from legacy_command_adapter import adapt_legacy_text
 from custom_replies import custom_reply_media_payload, send_custom_media_reply
 from game_logic import answer_matches
 from text_styler import decorate_text
 from sqlite_utils import connect_sqlite
 from legacy_features import resolve_language, translate_replied_message
+from legacy_content_filters import detect_legacy_content
 from legacy_runtime import public_bot_profile
 
 load_dotenv()
@@ -75,10 +76,15 @@ LOCKS = {
  "english": ("اللغة الإنجليزية", ("قفل الانكليزيه", "قفل الانجليزية"), ("فتح الانكليزيه", "فتح الانجليزية")),
  "arabic": ("اللغة العربية", ("قفل العربيه", "قفل العربية"), ("فتح العربيه", "فتح العربية")),
  "online": ("معرفات المستخدمين", ("قفل الاونلاين", "قفل المعرفات"), ("فتح الاونلاين", "فتح المعرفات")),
+ "blasphemy": ("الألفاظ الدينية المسيئة", ("قفل الكفر",), ("فتح الكفر",)),
+ "profanity": ("الألفاظ النابية", ("قفل الفشار",), ("فتح الفشار",)),
+ "sectarian": ("الطائفية", ("قفل الطائفية", "قفل الطائفيه"), ("فتح الطائفية", "فتح الطائفيه")),
+ "persian": ("اللغة الفارسية", ("قفل الفارسية", "قفل الفارسيه"), ("فتح الفارسية", "فتح الفارسيه")),
+ "character": ("طول الرسالة", ("قفل الكلايش",), ("فتح الكلايش",)),
 }
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 FLOOD = defaultdict(lambda: deque(maxlen=12))
-DEFAULT = {"enabled":1, "link":"", "flood_limit":0, "welcome":"", "games":1, "anti_flood":0, "flood_max":5, "flood_window":8, "anti_repeat":0, "id_enabled":1, "warn_limit":3, "warn_mute_minutes":30, "welcome_enabled":1, "custom_replies_enabled":1, "group_subscription_enabled":0, "group_subscription_channel":"", "getlink_enabled":1, "locks":{k:0 for k in LOCKS}}
+DEFAULT = {"enabled":1, "link":"", "flood_limit":0, "welcome":"", "games":1, "anti_flood":0, "flood_max":5, "flood_window":8, "anti_repeat":0, "id_enabled":1, "warn_limit":3, "warn_mute_minutes":30, "welcome_enabled":1, "custom_replies_enabled":1, "character_min":0, "character_max":0, "kickme_enabled":0, "group_subscription_enabled":0, "group_subscription_channel":"", "getlink_enabled":1, "locks":{k:0 for k in LOCKS}}
 
 # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
 def connect():
@@ -89,6 +95,7 @@ def connect():
     c.execute("CREATE TABLE IF NOT EXISTS restricted_members(chat_id INTEGER, user_id INTEGER, until_date INTEGER DEFAULT 0, PRIMARY KEY(chat_id,user_id))")
     c.execute("CREATE TABLE IF NOT EXISTS global_bans(user_id INTEGER PRIMARY KEY, actor_id INTEGER, created_at INTEGER)")
     c.execute("CREATE TABLE IF NOT EXISTS private_users(user_id INTEGER PRIMARY KEY, username TEXT DEFAULT '', first_name TEXT DEFAULT '', started_at INTEGER)")
+    c.execute("CREATE TABLE IF NOT EXISTS bot_runtime_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     c.execute("CREATE TABLE IF NOT EXISTS global_custom_commands(trigger TEXT PRIMARY KEY, response TEXT NOT NULL, created_at INTEGER)")
     c.execute("CREATE TABLE IF NOT EXISTS points(chat_id INTEGER, user_id INTEGER, points INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_id,user_id))")
     c.execute("CREATE TABLE IF NOT EXISTS game_rounds(chat_id INTEGER PRIMARY KEY, kind TEXT, answer TEXT, question TEXT)")
@@ -307,7 +314,132 @@ async def start(update,ctx):
         me = await ctx.bot.get_me()
         add_url = f"https://t.me/{me.username}?startgroup=true"
         markup = {"inline_keyboard": [[{"text":"إضافة للمجموعة", "url":add_url, "style":"success", "icon_custom_emoji_id":BUTTON_ICONS["shield"]}]]}
-        await send_rich(ctx.bot, chat.id, "[[3MH:e1f6e1]] أهلاً بك في بوت هِمايا للحماية\nأضف البوت إلى مجموعتك وارفعه مشرفاً، ثم استخدم /panel لفتح لوحة التحكم.", reply_markup=markup)
+        welcome_text = runtime_setting("private_start_text","") if runtime_setting("private_start_enabled","1") == "1" else ""
+        if welcome_text:
+            welcome_text=welcome_text.replace("{name}",user.full_name).replace("{id}",str(user.id)).replace("{username}","@"+user.username if user.username else "لا يوجد")
+        else:
+            welcome_text="[[3MH:e1f6e1]] أهلاً بك في بوت هِمايا للحماية\nأضف البوت إلى مجموعتك وارفعه مشرفاً، ثم استخدم /panel لفتح لوحة التحكم."
+        await send_rich(ctx.bot, chat.id, welcome_text[:3500], reply_markup=markup)
+
+
+
+def runtime_setting(key, default=""):
+    with connect() as db:
+        row=db.execute("SELECT value FROM bot_runtime_settings WHERE key=?",(key,)).fetchone()
+    return str(row[0]) if row else default
+
+
+def set_runtime_setting(key, value):
+    with connect() as db:
+        db.execute("INSERT INTO bot_runtime_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,str(value)))
+
+
+async def render_legacy_id_template(template, update, ctx):
+    """Render legacy ID placeholders using counters available to Telegram Bot API."""
+    user=update.effective_user; chat=update.effective_chat
+    with connect() as db:
+        msg_row=db.execute("SELECT messages FROM message_wallet WHERE chat_id=? AND user_id=?",(chat.id,user.id)).fetchone()
+        edit_row=db.execute("SELECT edits FROM member_edit_stats WHERE chat_id=? AND user_id=?",(chat.id,user.id)).fetchone()
+        add_row=db.execute("SELECT added FROM member_added_stats WHERE chat_id=? AND user_id=?",(chat.id,user.id)).fetchone()
+        point_row=db.execute("SELECT points FROM points WHERE chat_id=? AND user_id=?",(chat.id,user.id)).fetchone()
+        total_row=db.execute("SELECT COALESCE(SUM(messages),0) FROM message_wallet WHERE chat_id=?",(chat.id,)).fetchone()
+    messages=msg_row[0] if msg_row else 0
+    edits=edit_row[0] if edit_row else 0
+    added=add_row[0] if add_row else 0
+    points=point_row[0] if point_row else 0
+    total=total_row[0] if total_row else 0
+    rate=(str(round(messages/total*100,1))+"%") if total else "0%"
+    try:
+        photos=(await ctx.bot.get_user_profile_photos(user.id,limit=1)).total_count
+    except Exception:
+        photos="غير متاح"
+    try:
+        member=await ctx.bot.get_chat_member(chat.id,user.id)
+        rank={"creator":"منشئ المجموعة","administrator":"مشرف","member":"عضو","restricted":"مقيد","left":"غادر","kicked":"محظور"}.get(member.status,member.status)
+    except Exception:
+        rank="غير معروف"
+    values={
+        "username":"@"+user.username if user.username else "لا يوجد",
+        "id":str(user.id),"name":user.full_name,"photos":str(photos),"rank":rank,
+        "msgs":str(messages),"formsg":str(total),"rate":rate,"nkat":str(points),
+        "cont":"غير متاح عبر Bot API","edit":str(edits),"idgp":str(chat.id),
+        "added":str(added),"chat":str(chat.id),
+    }
+    names="|".join(re.escape(key) for key in values)
+    token_pattern=re.compile(r"\{("+names+r")\}|%("+names+r")%|(?<![A-Za-z0-9_])("+names+r")(?![A-Za-z0-9_])")
+    rendered=token_pattern.sub(lambda match: values[next(group for group in match.groups() if group)],template)
+    return rendered[:3500]
+
+
+async def private_owner_command(update, ctx, text):
+    """Owner-only replacements for legacy private start/contact reply settings."""
+    user=update.effective_user; chat=update.effective_chat
+    if not user or not chat or chat.type != ChatType.PRIVATE or user.id not in OWNER_IDS:
+        return False
+    pending=ctx.user_data.get("private_config_pending")
+    if pending:
+        ctx.user_data.pop("private_config_pending",None)
+        if not text:
+            await reply(update,ctx,"النص فارغ؛ لم يتم حفظ الإعداد.")
+            return True
+        key={"start":"private_start_text","contact":"private_contact_text"}[pending]
+        set_runtime_setting(key,text[:3500])
+        await reply(update,ctx,"تم حفظ كليشة "+("رد الخاص." if pending=="start" else "التواصل."))
+        return True
+    commands={"تعيين رد الخاص":"start","تعيين الستارت":"start","تعيين رد التواصل":"contact"}
+    if text in commands:
+        ctx.user_data["private_config_pending"]=commands[text]
+        await reply(update,ctx,"أرسل نص الكليشة الآن. يمكنك استخدام {name} و{id} و{username}.")
+        return True
+    if text in ("حذف رد الخاص","حذف الستارت"):
+        set_runtime_setting("private_start_text","")
+        await reply(update,ctx,"تم حذف كليشة رد الخاص.")
+        return True
+    if text in ("جلب رد الخاص","عرض رد الخاص"):
+        value=runtime_setting("private_start_text","")
+        await reply(update,ctx,"كليشة رد الخاص:\n"+(value or "غير معيّنة."))
+        return True
+    if text in ("تفعيل رد الخاص","تعطيل رد الخاص"):
+        set_runtime_setting("private_start_enabled","1" if text=="تفعيل رد الخاص" else "0")
+        await reply(update,ctx,"تم "+("تفعيل" if text=="تفعيل رد الخاص" else "تعطيل")+" رد الخاص.")
+        return True
+    if text == "حذف رد التواصل":
+        set_runtime_setting("private_contact_text","")
+        await reply(update,ctx,"تم حذف كليشة التواصل.")
+        return True
+    if text == "جلب رد التواصل":
+        value=runtime_setting("private_contact_text","")
+        await reply(update,ctx,"كليشة التواصل:\n"+(value or "غير معيّنة."))
+        return True
+    if text in ("تفعيل التواصل","تعطيل التواصل"):
+        set_runtime_setting("private_contact_enabled","1" if text=="تفعيل التواصل" else "0")
+        await reply(update,ctx,"تم "+("تفعيل" if text=="تفعيل التواصل" else "تعطيل")+" استقبال رسائل التواصل.")
+        return True
+    return False
+
+
+async def private_contact_message(update, ctx):
+    """Forward private messages to the configured owner only when contact is enabled."""
+    msg=update.effective_message; chat=update.effective_chat; user=update.effective_user
+    if not msg or not chat or not user or chat.type != ChatType.PRIVATE or user.id in OWNER_IDS:
+        return False
+    if runtime_setting("private_contact_enabled","0") != "1":
+        return False
+    if not DEVELOPER_ID:
+        await reply(update,ctx,"خدمة التواصل غير متاحة حالياً.")
+        return True
+    try:
+        await ctx.bot.forward_message(chat_id=DEVELOPER_ID,from_chat_id=chat.id,message_id=msg.message_id)
+        template=runtime_setting("private_contact_text","")
+        if template:
+            template=template.replace("{name}",user.full_name).replace("{id}",str(user.id)).replace("{username}","@"+user.username if user.username else "لا يوجد")
+            await reply(update,ctx,template[:3500])
+        else:
+            await reply(update,ctx,"وصلت رسالتك إلى المطور، شكراً لتواصلك.")
+    except Exception:
+        log.exception("private contact forwarding failed")
+        await reply(update,ctx,"تعذر إرسال رسالتك حالياً. حاول لاحقاً.")
+    return True
 
 
 async def developer_info(update,ctx):
@@ -903,7 +1035,7 @@ async def custom_reply_command(update, ctx, text):
         return False
     with connect() as db:
         row=db.execute("SELECT response FROM custom_replies WHERE chat_id=? AND trigger=?",(chat.id,text)).fetchone()
-        media=db.execute("SELECT media_type,payload FROM custom_reply_media WHERE chat_id=? AND trigger=?",(chat.id,text)).fetchone()
+        media=db.execute("SELECT media_type,payload FROM custom_reply_media WHERE chat_id IN (?,0) AND trigger=? ORDER BY CASE WHEN chat_id=? THEN 0 ELSE 1 END LIMIT 1",(chat.id,text,chat.id)).fetchone()
     if row:
         await reply(update,ctx,row[0]); return True
     if media:
@@ -1018,7 +1150,7 @@ async def group_admin_command(update,ctx,text):
         if not await is_admin(update,ctx):
             await reply(update,ctx,"هذا الأمر للمشرفين فقط."); return True
         ctx.user_data["await_id_template"] = chat.id
-        await reply(update,ctx,"أرسل نص كليشة الايدي الآن. المتغيرات المتاحة: {name} و{id} و{chat} و{username}")
+        await reply(update,ctx,"أرسل نص كليشة الايدي الآن. المتغيرات المدعومة: username وid وname وphotos وrank وmsgs وformsg وrate وnkat وcont وedit وidgp، ويمكن كتابتها بين أقواس مثل {name}.")
         return True
     if ctx.user_data.get("await_id_template") == chat.id:
         if not await is_admin(update,ctx):
@@ -1183,7 +1315,7 @@ async def group_admin_command(update,ctx,text):
         if not settings(chat.id).get("id_enabled",1): await reply(update,ctx,"ميزة الايدي معطلة في هذه المجموعة."); return True
         template=settings(chat.id).get("id_template")
         if template:
-            value=template.replace("{name}",u.full_name).replace("{id}",str(u.id)).replace("{chat}",str(chat.id)).replace("{username}",("@"+u.username) if u.username else "لا يوجد")
+            value=await render_legacy_id_template(template,update,ctx)
             await reply(update,ctx,value)
         else:
             await reply(update,ctx,f"اسمك: {u.full_name}\nمعرفك: {u.id}\nمعرف المجموعة: {chat.id}")
@@ -1404,7 +1536,14 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
         except Exception:
             await reply(update,ctx,"تعذر تغيير الاسم؛ تأكد من صلاحية تغيير معلومات المجموعة.")
         return
-    if chat.type==ChatType.PRIVATE and user.id not in OWNER_IDS: return
+    if await private_owner_command(update,ctx,text): return
+    if chat.type==ChatType.PRIVATE and user.id not in OWNER_IDS:
+        if not await force_sub_ok(update,ctx):
+            required_channels=", ".join(ch for ch in (FORCE_CHANNEL,FORCE_CHANNEL_2) if ch)
+            await reply(update,ctx,f"اشترك أولاً في قنوات الاشتراك المطلوبة: {required_channels} ثم أعد المحاولة.")
+            return
+        if await private_contact_message(update,ctx): return
+        return
     s=settings(chat.id)
     if not await force_sub_ok(update,ctx):
         await reply(update,ctx, f"لاستخدام البوت اشترك أولاً في {FORCE_CHANNEL} ثم أرسل /start.")
@@ -1532,6 +1671,61 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
             await reply(update,ctx,"تعذر فحص البوتات الإدارية.")
         return
     # 3MH TECHNOLOGIES | t.me/j49_c | 3mh.pages.dev
+    if text.startswith(("وضع كلايش ", "ضع عدد الاحرف ")):
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"هذا الأمر للمشرفين فقط."); return
+        prefix="وضع كلايش " if text.startswith("وضع كلايش ") else "ضع عدد الاحرف "
+        raw=text[len(prefix):].strip().split()
+        try:
+            minimum,maximum=map(int,raw)
+        except (ValueError,TypeError):
+            await reply(update,ctx,"اكتب الأمر بهذا الشكل: وضع كلايش 5 200")
+            return
+        if len(raw)!=2 or minimum<0 or maximum<1 or minimum>maximum or maximum>4000:
+            await reply(update,ctx,"الحد الأدنى والأعلى غير صالحين. الحد الأعلى 4000 حرف.")
+            return
+        s["character_min"]=minimum; s["character_max"]=maximum; save(chat.id,s)
+        await reply(update,ctx,f"تم ضبط طول الرسالة من {minimum} إلى {maximum} حرف.")
+        return
+    if text in ("تفعيل اطردني","تفعيل ادفرني","تعطيل اطردني","تعطيل ادفرني"):
+        if not await is_admin(update,ctx):
+            await reply(update,ctx,"هذا الأمر للمشرفين فقط."); return
+        s["kickme_enabled"]=int(text.startswith("تفعيل")); save(chat.id,s)
+        await reply(update,ctx,"تم "+("تفعيل" if s["kickme_enabled"] else "تعطيل")+" أمر اطردني.")
+        return
+    pending_kick=ctx.user_data.get("self_kick_pending")
+    if pending_kick:
+        if pending_kick.get("chat_id")==chat.id and pending_kick.get("user_id")==user.id:
+            if time.time()>pending_kick.get("expires",0) or text=="لا":
+                ctx.user_data.pop("self_kick_pending",None)
+                await reply(update,ctx,"تم إلغاء طلب المغادرة.")
+                return
+            if text=="نعم":
+                ctx.user_data.pop("self_kick_pending",None)
+                try:
+                    member=await ctx.bot.get_chat_member(chat.id,user.id)
+                    if member.status in ("creator","administrator"):
+                        await reply(update,ctx,"لا يمكن استخدام اطردني وأنت مشرف في المجموعة.")
+                        return
+                    invite=await ctx.bot.export_chat_invite_link(chat.id)
+                    await ctx.bot.ban_chat_member(chat.id,user.id)
+                    await ctx.bot.unban_chat_member(chat.id,user.id)
+                    try: await ctx.bot.send_message(user.id,"تمت مغادرتك للمجموعة بناءً على طلبك. رابط العودة:\n"+invite)
+                    except Exception: pass
+                    await reply(update,ctx,"تم تنفيذ طلب مغادرتك.")
+                except Exception:
+                    log.exception("self kick failed")
+                    await reply(update,ctx,"تعذر تنفيذ المغادرة؛ تحقق من صلاحيات البوت.")
+                return
+    if text in ("اطردني","ادفرني"):
+        if user.id in OWNER_IDS:
+            await reply(update,ctx,"حساب مالك البوت مستثنى من أمر اطردني.")
+            return
+        if not s.get("kickme_enabled",0):
+            return
+        ctx.user_data["self_kick_pending"]={"chat_id":chat.id,"user_id":user.id,"expires":time.time()+60}
+        await reply(update,ctx,"هل أنت متأكد من مغادرة المجموعة؟ أرسل نعم للتأكيد أو لا للإلغاء خلال دقيقة.")
+        return
     if text in ("تفعيل","تعطيل"):
         if await is_admin(update,ctx): s["enabled"]=int(text=="تفعيل"); save(chat.id,s); await reply(update,ctx,"تم " + ("تفعيل" if s["enabled"] else "تعطيل") + " الحماية.")
         return
@@ -1606,6 +1800,17 @@ async def handle(update:Update,ctx:ContextTypes.DEFAULT_TYPE):
         member=await ctx.bot.get_chat_member(chat.id,user.id)
         if member.status in ("administrator","creator"): return
     except Exception: pass
+    if text and s.get("locks",{}).get("character"):
+        minimum=int(s.get("character_min",0)); maximum=int(s.get("character_max",0))
+        if (minimum and len(text)<minimum) or (maximum and len(text)>maximum):
+            try: await msg.delete()
+            except Exception: log.exception("character length lock deletion failed")
+            return
+    legacy_filter=detect_legacy_content(text,s.get("locks",{}))
+    if legacy_filter:
+        try: await msg.delete()
+        except Exception: log.exception("legacy content filter deletion failed (%s)",legacy_filter)
+        return
     media=None
     if msg.photo: media="photo"
     elif msg.video_note: media="videonotes"
@@ -1753,7 +1958,8 @@ def main():
     connect().close()
     imported_json = import_legacy_json_tree(DB_PATH)
     imported_text = import_legacy_text_tree(DB_PATH)
-    log.info("Legacy data snapshots imported (JSON=%s, TXT=%s)", imported_json, imported_text)
+    migrated = migrate_legacy_chat_settings(DB_PATH)
+    log.info("Legacy data snapshots imported (JSON=%s, TXT=%s); chat migration=%s", imported_json, imported_text, migrated)
     app=Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start",start)); app.add_handler(CommandHandler("help",help_cmd)); app.add_handler(CommandHandler("developer",developer_info)); app.add_handler(CommandHandler("panel",panel_command)); app.add_handler(CallbackQueryHandler(panel_callback, pattern=r"^p:"))
     app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS,welcome))
