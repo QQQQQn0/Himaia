@@ -365,7 +365,7 @@ async def render_legacy_id_template(template, update, ctx):
         "added":str(added),"chat":str(chat.id),
     }
     names="|".join(re.escape(key) for key in values)
-    token_pattern=re.compile(r"\\{("+names+r")\\}|%("+names+r")%|(?<![A-Za-z0-9_])("+names+r")(?![A-Za-z0-9_])")
+    token_pattern=re.compile(r"\{("+names+r")\}|%("+names+r")%|(?<![A-Za-z0-9_])("+names+r")(?![A-Za-z0-9_])")
     rendered=token_pattern.sub(lambda match: values[next(group for group in match.groups() if group)],template)
     return rendered[:3500]
 
