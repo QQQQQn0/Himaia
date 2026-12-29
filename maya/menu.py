@@ -133,9 +133,9 @@ async def menu_callbacks(update, context: ContextTypes.DEFAULT_TYPE):
         )
     if action in ("action", "feature"):
         if not chat or chat.type == "private":
-            return await q.answer("هذه الأزرار تعمل داخل الكروبات فقط.", show_alert=True)
+            return await q.message.reply_text("هذه الأزرار تعمل داخل الكروبات فقط.")
         if not await is_admin(update, context):
-            return await q.answer("هذه الأزرار للمشرفين فقط.", show_alert=True)
+            return await q.message.reply_text("هذه الأزرار للمشرفين فقط.")
         if action == "feature":
             name, mode = parts[2], parts[3]
             if name not in FEATURES or mode not in ("on", "off"):
