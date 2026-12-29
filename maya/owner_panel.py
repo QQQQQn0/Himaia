@@ -12,7 +12,7 @@ from .utils import reply
 def _button(label, callback, style="primary", icon=None):
     # Button styling is supported by current Telegram clients; avoid hard-coded
     # custom-emoji IDs because invalid IDs can make the whole keyboard fail.
-    return InlineKeyboardButton(label, callback_data=callback, api_kwargs={"style": style})
+    return InlineKeyboardButton(label, callback_data=callback, api_kwargs={"style": style, "icon_custom_emoji_id": icon or "5334544901428229844"})
 
 def _kb():
     return InlineKeyboardMarkup([
