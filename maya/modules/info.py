@@ -11,6 +11,10 @@ START = time.time()
 ORDER = ["Moderation", "Warnings", "Locks", "Protection", "Admin", "Notes", "Welcome", "Info",
          "Fun", "Text", "Math", "Converters", "Random", "Time", "Games"]
 
+def _start_button(label, callback=None, url=None, style="primary", icon="5334544901428229844"):
+    extra = {"callback_data": callback} if callback else {"url": url}
+    return InlineKeyboardButton(label, api_kwargs={"style": style, "icon_custom_emoji_id": icon}, **extra)
+
 
 def _by_cat():
     d = {}
@@ -31,16 +35,16 @@ async def start(update, context):
     bot_username = context.bot.username or ""
     add_url = f"https://t.me/{bot_username}?startgroup=true" if bot_username else "https://t.me/"
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("📚 أوامر البوت", callback_data="raawi_start_help"),
-         InlineKeyboardButton("➕ أضفني إلى مجموعة", url=add_url)],
-        [InlineKeyboardButton("📢 قناة المطور", url=CHANNEL_URL),
-         InlineKeyboardButton("👨‍💻 المطور", url=DEVELOPER_URL)],
+        [_start_button("قائمة الأوامر", callback="raawi_start_help", style="primary", icon="5282843764451195532"),
+         _start_button("أضفني إلى كروب", url=add_url, style="success", icon="5397916757333654639")],
+        [_start_button("قناة المطور", url=CHANNEL_URL, style="primary", icon="5424818078833715060"),
+         _start_button("المطور", url=DEVELOPER_URL, style="primary", icon="5217822164362739968")],
     ])
-    caption = (f"✦ أهلاً وسهلاً بك في <b>{BOT_NAME}</b> ✦\n\n"
-               "🤖 راوي بوت حماية وإدارة المجموعات.\n"
-               "🛡️ حماية متكاملة لكروبك من التخريب والإزعاج.\n"
-               "⚙️ أوامر إدارية وأدوات تحكم سهلة.\n"
-               "🎮 ألعاب وتسالي وخدمات متنوعة.\n\n"
+    caption = (f"أهلاً وسهلاً بك في <b>{BOT_NAME}</b>\n\n"
+               "راوي بوت حماية وإدارة الكروبات.\n"
+               "حماية متكاملة لكروبك من التخريب والإزعاج.\n"
+               "أوامر إدارية وأدوات تحكم سهلة.\n"
+               "ألعاب وتسالي وخدمات متنوعة.\n\n"
                "اضغط على الأزرار بالأسفل حتى تتعرف على البوت وتستفيد من خدماته.\n"
                "♡ نتمنى لك تجربة ممتعة مع راوي.")
     if WELCOME_VIDEO_URL:
