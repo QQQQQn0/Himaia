@@ -139,6 +139,17 @@ async def menu_callbacks(update, context: ContextTypes.DEFAULT_TYPE):
         if not cmd:
             return
         alias = _arabic_name(name)
+        if name.startswith(("lock", "unlock")) and cmd.group_only:
+            if not chat or chat.type == "private":
+                return await q.message.reply_text("أوامر القفل تعمل داخل الكروبات فقط.")
+            if not await is_admin(update, context):
+                return await q.message.reply_text("هذه الأزرار للمشرفين فقط.")
+            context.args = []
+            await cmd.func(update, context)
+            return await q.edit_message_text(
+                f"تم تنفيذ الأمر: {alias}",
+                reply_markup=_section_keyboard("locks"),
+            )
         return await q.edit_message_text(
             f"الأمر: {alias}\n"
             f"طريقة الاستخدام: أرسل «{alias}» في الكروب، وأضف اسم المستخدم أو رد على رسالته إذا كان الأمر يحتاج مستخدماً.",
