@@ -140,7 +140,7 @@ async def menu_callbacks(update, context: ContextTypes.DEFAULT_TYPE):
             return
         alias = _arabic_name(name)
         return await q.edit_message_text(
-            f"الأمر: {alias}\nالوصف: {cmd.help or 'لا يوجد وصف'}\n"
+            f"الأمر: {alias}\n"
             f"طريقة الاستخدام: أرسل «{alias}» في الكروب، وأضف اسم المستخدم أو رد على رسالته إذا كان الأمر يحتاج مستخدماً.",
             reply_markup=InlineKeyboardMarkup([[
                 _btn("رجوع للقائمة", "raawi_menu:home", icon=ICONS["back"])
@@ -157,7 +157,7 @@ async def menu_callbacks(update, context: ContextTypes.DEFAULT_TYPE):
                 return
             db.put(chat.id, f"feat:{name}", "1" if mode == "on" else "0")
             return await q.edit_message_text(
-                f"تم {'تفعيل' if mode == 'on' else 'تعطيل'}: {FEATURES[name][1]}",
+                f"تم {'تفعيل' if mode == 'on' else 'تعطيل'}: {FEATURE_AR.get(name, name)}",
                 reply_markup=_section_keyboard("features"),
             )
         op = parts[2]
@@ -185,7 +185,7 @@ async def menu_callbacks(update, context: ContextTypes.DEFAULT_TYPE):
             key = "locks"
         elif op == "features":
             msg = "حالة الميزات:\n" + "\n".join(
-                ("مفعّل: " if (db.get(chat.id, f"feat:{n}") or ("1" if FEATURES[n][0] else "0")) == "1" else "معطّل: ") + d
+                ("مفعّل: " if (db.get(chat.id, f"feat:{n}") or ("1" if FEATURES[n][0] else "0")) == "1" else "معطّل: ") + FEATURE_AR.get(n, n)
                 for n, (_, d) in FEATURES.items()
             )
             key = "features"
