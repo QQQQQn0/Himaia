@@ -3,7 +3,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 
 from . import db
-from .arabic import ARABIC_COMMANDS
+from .arabic import ARABIC_COMMANDS, ARABIC_LOCK_TYPES
 from .config import BOT_NAME, OWNER_ID
 from .registry import COMMANDS, LOOKUP
 from .modules.protection import FEATURES
@@ -18,6 +18,20 @@ SECTIONS = {
     "fun": ("التسلية", ("Fun", "Games", "Random")),
     "services": ("الخدمات", ("Info", "Text", "Math", "Converters", "Time")),
 }
+FEATURE_AR = {
+    "welcome": "الترحيب",
+    "goodbye": "الوداع",
+    "antiflood": "منع التكرار",
+    "antibot": "منع البوتات",
+    "cleanservice": "تنظيف رسائل الخدمة",
+    "cleanwelcome": "تنظيف رسائل الترحيب",
+    "antichannel": "منع رسائل القنوات",
+    "reports": "البلاغات",
+}
+
+def _lock_name(name):
+    return next((label for label, value in ARABIC_LOCK_TYPES.items() if value == name), name)
+
 ICONS = {
     "menu": "5282843764451195532", "admin": "5251203410396458957",
     "settings": "5341715473882955310", "lock": "5296369303661067030",
@@ -72,7 +86,7 @@ def _section_keyboard(key, page=0):
         rows.append([_btn("حالة الميزات", "raawi_menu:action:features", icon=ICONS["service"])])
         for name, (_, desc) in FEATURES.items():
             rows.append([
-                _btn("تفعيل " + desc[:22], f"raawi_menu:feature:{name}:on", style="success", icon=ICONS["ok"]),
+                _btn("تفعيل " + FEATURE_AR.get(name, name)[:22], f"raawi_menu:feature:{name}:on", style="success", icon=ICONS["ok"]),
                 _btn("تعطيل", f"raawi_menu:feature:{name}:off", style="danger", icon=ICONS["off"]),
             ])
     for i in range(0, len(chunk), 2):
@@ -165,7 +179,7 @@ async def menu_callbacks(update, context: ContextTypes.DEFAULT_TYPE):
         elif op == "locks":
             on = {k for k, _ in db.items(chat.id, "lock:")}
             msg = "حالة الأقفال:\n" + "\n".join(
-                ("مقفول: " if t in on else "مفتوح: ") + t
+                ("مقفول: " if t in on else "مفتوح: ") + _lock_name(t)
                 for t in LOCK_TYPES
             )
             key = "locks"
