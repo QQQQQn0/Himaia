@@ -13,6 +13,7 @@ from .modules.watcher import on_left_member, on_new_members, watcher
 from .utils import esc, is_admin, is_sudo, reply
 from . import db
 from .owner_panel import owner_panel, owner_callbacks, owner_private_input, check_forced_subscription
+from .menu import show_menu, menu_callbacks
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
 log = logging.getLogger("raawi")
@@ -56,6 +57,8 @@ async def dispatch(update, context):
         return
     if raw in ("لوحة المالك", "لوحة_المالك", "/owner"):
         return await owner_panel(update, context)
+    if raw in ("الاوامر", "الأوامر", "اوامر", "القائمة", "قائمة الأوامر"):
+        return await show_menu(update, context)
     # Forced subscription gates private and group text usage alike.
     if not await check_forced_subscription(update, context):
         return
@@ -146,8 +149,9 @@ def main():
         q = update.callback_query
         if q and q.data == "raawi_start_help":
             await q.answer()
-            await q.message.reply_text("اكتب «الاوامر» لعرض أقسام وأوامر البوت.")
+            await show_menu(update, context)
     app.add_handler(CallbackQueryHandler(owner_callbacks, pattern=r"^raawi:"), group=0)
+    app.add_handler(CallbackQueryHandler(menu_callbacks, pattern=r"^raawi_menu:"), group=0)
     app.add_handler(CallbackQueryHandler(start_menu_callbacks, pattern=r"^raawi_start_"), group=0)
     app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS, on_new_members), group=1)
     app.add_handler(MessageHandler(filters.StatusUpdate.LEFT_CHAT_MEMBER, on_left_member), group=1)
