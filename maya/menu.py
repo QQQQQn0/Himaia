@@ -7,6 +7,7 @@ from .arabic import ARABIC_COMMANDS
 from .config import BOT_NAME, OWNER_ID
 from .registry import COMMANDS, LOOKUP
 from .modules.protection import FEATURES
+from .modules.locks import LOCK_TYPES
 from .utils import is_admin
 
 SECTIONS = {
@@ -147,7 +148,7 @@ async def menu_callbacks(update, context: ContextTypes.DEFAULT_TYPE):
             )
         op = parts[2]
         if op == "lockall":
-            for name in list(__import__("maya.modules.locks", fromlist=["LOCK_TYPES"]).LOCK_TYPES):
+            for name in LOCK_TYPES:
                 db.put(chat.id, f"lock:{name}", "1")
             msg = "تم قفل كل الأنواع."
             key = "locks"
@@ -165,7 +166,7 @@ async def menu_callbacks(update, context: ContextTypes.DEFAULT_TYPE):
             on = {k for k, _ in db.items(chat.id, "lock:")}
             msg = "حالة الأقفال:\n" + "\n".join(
                 ("مقفول: " if t in on else "مفتوح: ") + t
-                for t in __import__("maya.modules.locks", fromlist=["LOCK_TYPES"]).LOCK_TYPES
+                for t in LOCK_TYPES
             )
             key = "locks"
         elif op == "features":
