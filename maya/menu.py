@@ -139,7 +139,7 @@ async def menu_callbacks(update, context: ContextTypes.DEFAULT_TYPE):
         if not cmd:
             return
         alias = _arabic_name(name)
-        if name.startswith(("lock", "unlock")) and cmd.group_only:
+        if name not in ("lock", "unlock") and name.startswith(("lock", "unlock")) and cmd.group_only:
             if not chat or chat.type == "private":
                 return await q.message.reply_text("أوامر القفل تعمل داخل الكروبات فقط.")
             if not await is_admin(update, context):
