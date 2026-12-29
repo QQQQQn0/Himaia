@@ -57,11 +57,11 @@ async def dispatch(update, context):
         return
     if raw in ("لوحة المالك", "لوحة_المالك", "/owner"):
         return await owner_panel(update, context)
-    if raw in ("الاوامر", "الأوامر", "اوامر", "القائمة", "قائمة الأوامر"):
-        return await show_menu(update, context)
     # Forced subscription gates private and group text usage alike.
     if not await check_forced_subscription(update, context):
         return
+    if raw in ("الاوامر", "الأوامر", "اوامر", "القائمة", "قائمة الأوامر"):
+        return await show_menu(update, context)
     # Casual conversational replies when someone addresses the bot.
     if re.search(r"بوت", raw):
         replies = [
